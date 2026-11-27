@@ -63,6 +63,10 @@ box-shadow:0 3px 12px #0000000d;
 .versiculo-destaque blockquote{margin:0 auto 10px;max-width:680px;font-size:clamp(19px,3.5vw,25px);line-height:1.45;color:#174c32;font-weight:600}
 .versiculo-destaque cite{font-size:15px;font-style:normal;color:#507b61}
 .versiculo-destaque a{display:inline-block;margin-top:12px;color:#17643b;font-weight:bold}
+.destaques{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 20px}
+.destaques a{padding:16px;border-radius:13px;background:#17643b;color:#fff;text-decoration:none;font-weight:bold;text-align:center;box-shadow:0 2px 9px #0001}
+.tag{display:inline-block;background:#e7f5eb;padding:4px 10px;border-radius:20px;color:#17643b;font-size:13px}
+section{scroll-margin-top:20px}
 h2{color:#17643b}
 footer{
 background:#10452b;
@@ -90,6 +94,12 @@ Rebanho do Senhor Jesus Cristo</h1>
 <cite>Salmos 119:105</cite>
 <div><a href="#palavra">Conheça nosso espaço da Palavra de Deus</a></div>
 </section>
+<nav class="destaques" aria-label="Acesso rápido">
+<a href="#oracao">🙏 Preciso de oração</a>
+<a href="#pastor">💬 Conversar com o pastor</a>
+<a href="#conhecer-jesus">✝️ Quero conhecer Jesus</a>
+<a href="#local">⛪ Quero visitar a igreja</a>
+</nav>
 <div class="menu">
 
 <a href="#oracao">
@@ -103,6 +113,14 @@ Palavra de Deus</a>
 <a href="#pastor">
 <span class="icone">💬</span>
 Sala do Pastor</a>
+
+<a href="#conhecer-jesus">
+<span class="icone">✝️</span>
+Conhecer Jesus</a>
+
+<a href="#estudos">
+<span class="icone">📚</span>
+Estudos Bíblicos</a>
 
 <a href="#agenda">
 <span class="icone">📅</span>
@@ -129,18 +147,34 @@ Nossa Localização</a>
 <section id="oracao">
 <h2>🙏 Sala de Oração</h2>
 <p>Um espaço dedicado à oração e à intercessão.</p>
-<p>Envio de pedidos em breve.</p>
+<p>Em preparação: pedidos por texto ou áudio, com opção de atendimento particular. As mensagens somente serão enviadas quando ativarmos esse recurso com segurança.</p>
 </section>
 
 <section id="palavra">
 <h2>📖 Palavra de Deus</h2>
 <p>Um espaço para mensagens, estudos bíblicos e ensinamentos para fortalecer a nossa fé.</p>
+<p><strong>Mensagem de esperança:</strong> Deus nos convida a andar em sua luz e a tratar o próximo com amor. Reserve um momento para ler a Palavra, refletir e orar.</p>
+<p><span class="tag">Leitura sugerida: Salmos 23</span></p>
+</section>
+
+<section id="conhecer-jesus">
+<h2>✝️ Quero Conhecer Jesus</h2>
+<p>Seja bem-vindo! Aqui você poderá conhecer a mensagem do Evangelho com calma e liberdade. A Bíblia nos apresenta o amor de Deus, a vida e os ensinamentos de Jesus Cristo e seu convite à fé e ao amor ao próximo.</p>
+<p><strong>Comece a leitura:</strong> Evangelho de João, capítulo 3, e Evangelho de Marcos, capítulo 1.</p>
+<p>Se desejar conversar sobre a fé, visite nossa Sala do Pastor. O atendimento particular está em preparação.</p>
+</section>
+
+<section id="estudos">
+<h2>📚 Escola Bíblica Online</h2>
+<p>Vamos reunir estudos em linguagem acessível sobre oração, fé, família, os ensinamentos de Jesus e a vida cristã.</p>
+<p><span class="tag">Primeiro tema: O poder da oração — Mateus 6:5–13</span></p>
+<p>Novas lições serão publicadas pela equipe da igreja.</p>
 </section>
 
 <section id="pastor">
 <h2>💬 Sala do Pastor</h2>
 <p>Espaço de orientação espiritual.</p>
-<p>Canal de atendimento ainda em configuração.</p>
+<p>Em preparação: mensagens particulares por texto ou áudio, que poderão ser respondidas pela equipe pastoral autorizada. Nenhuma conversa pessoal será publicada na página.</p>
 </section>
 
 <section id="agenda">
@@ -153,7 +187,7 @@ Nossa Localização</a>
 <section id="testemunhos">
 <h2>❤️ Testemunhos</h2>
 <p>Espaço para compartilhar as bênçãos e maravilhas de Deus.</p>
-<p>Publicações em breve.</p>
+<p>Em breve, visitantes poderão enviar testemunhos para análise antes de qualquer publicação, respeitando a privacidade de cada pessoa.</p>
 </section>
 
 <section id="fotos">
