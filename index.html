@@ -13,11 +13,23 @@ background:#f0f7f2;
 color:#174c32;
 }
 header{
-background:linear-gradient(135deg,#10452b,#228b57);
+background:#10452b;
 color:white;
 text-align:center;
-padding:45px 20px;
+padding:0 0 22px;
 }
+header .paisagem{
+height:clamp(180px,33vw,420px);
+background-image:linear-gradient(135deg,#10452b,#228b57);
+background-image:url("pastos-salmos23.png");
+background-position:center;
+background-size:cover;
+background-repeat:no-repeat;
+}
+header .nome-igreja{padding:12px 20px 0}
+header h1{margin:12px auto 6px}
+header p{margin:6px auto}
+
 header h1{font-size:28px}
 main{
 max-width:1000px;
@@ -80,11 +92,12 @@ margin-top:20px;
 <body>
 
 <header>
-<div style="font-size:55px">✝</div>
-<h1>Igreja Pentecostal<br>
-Rebanho do Senhor Jesus Cristo</h1>
+<div class="paisagem" role="img" aria-label="Pasto verdejante com ovelhas ao pôr do sol. Salmos 23: Me faz andar sobre pastos verdejantes."></div>
+<div class="nome-igreja">
+<h1>Igreja Pentecostal<br>Rebanho do Senhor Jesus Cristo</h1>
 <p>Uma família na presença de Deus</p>
 <h2 style="color:white">Sejam todos bem-vindos!</h2>
+</div>
 </header>
 
 <main>
