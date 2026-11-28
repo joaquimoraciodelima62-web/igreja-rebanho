@@ -18,14 +18,7 @@ color:white;
 text-align:center;
 padding:0 0 22px;
 }
-header .paisagem{
-height:clamp(180px,33vw,420px);
-background-image:linear-gradient(135deg,#10452b,#228b57);
-background-image:url("pastos-salmos23.png");
-background-position:center;
-background-size:cover;
-background-repeat:no-repeat;
-}
+header .capa-principal{display:none;width:100%;height:auto}
 header .nome-igreja{padding:12px 20px 0}
 header h1{margin:12px auto 6px}
 header p{margin:6px auto}
@@ -92,10 +85,11 @@ margin-top:20px;
 <body>
 
 <header>
-<div class="paisagem" role="img" aria-label="Pasto verdejante com ovelhas ao pôr do sol. Salmos 23: Me faz andar sobre pastos verdejantes."></div>
+<img class="capa-principal" src="capa-igreja.jpg" alt="Igreja Pentecostal O Rebanho de Jesus Cristo — Pimenta Bueno, Rondônia. Símbolo do Bom Pastor e ovelhas em um pasto." onload="this.style.display='block';document.querySelector('.nome-igreja h1').style.display='none'" onerror="this.style.display='none'">
 <div class="nome-igreja">
 <h1>Igreja Pentecostal<br>Rebanho do Senhor Jesus Cristo</h1>
 <p>Uma família na presença de Deus</p>
+<p>Pimenta Bueno, Rondônia</p>
 <h2 style="color:white">Sejam todos bem-vindos!</h2>
 </div>
 </header>
