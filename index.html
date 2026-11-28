@@ -70,6 +70,10 @@ box-shadow:0 3px 12px #0000000d;
 .versiculo-destaque a{display:inline-block;margin-top:12px;color:#17643b;font-weight:bold}
 .destaques{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 20px}
 .destaques a{padding:16px;border-radius:13px;background:#17643b;color:#fff;text-decoration:none;font-weight:bold;text-align:center;box-shadow:0 2px 9px #0001}
+.admin-link-wrap{text-align:center;margin:24px 0 6px}
+.admin-entry{display:inline-flex;align-items:center;justify-content:center;padding:14px 22px;border:2px solid #17643b;border-radius:12px;color:#17643b;background:#fff;font-size:16px;font-weight:bold;text-decoration:none}
+.admin-entry:focus-visible,.admin-entry:hover{background:#e8f5ec}
+.admin-pending{background:#eaf6ee;border-radius:10px;padding:14px 16px;color:#174c32}
 .tag{display:inline-block;background:#e7f5eb;padding:4px 10px;border-radius:20px;color:#17643b;font-size:13px}
 section{scroll-margin-top:20px}
 h2{color:#17643b}
@@ -214,9 +218,11 @@ nº 1288, Bairro Liberdade.</p>
 <p>Pimenta Bueno - Rondônia</p>
 </section>
 
-<section id="admin">
-<h2>🔐 Painel do Administrador</h2>
-<p>Acesso administrativo em configuração.</p>
+<div class="admin-link-wrap"><a class="admin-entry" href="#admin">🔐 Entrar como Administrador</a></div>
+<section id="admin" aria-labelledby="titulo-admin">
+<h2 id="titulo-admin">🔐 Painel do Administrador</h2>
+<p class="admin-pending"><strong>Área administrativa em preparação.</strong> O acesso por e-mail e senha será habilitado após a configuração de autenticação segura. Por enquanto, não digite sua senha nesta página.</p>
+<p>Em breve, os responsáveis autorizados poderão publicar fotos, estudos bíblicos, mensagens e vídeos dos cultos, além de acompanhar pedidos de oração com privacidade.</p>
 </section>
 
 </main>
