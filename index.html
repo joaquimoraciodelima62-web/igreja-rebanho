@@ -226,7 +226,99 @@ nº 1288, Bairro Liberdade.</p>
 </section>
 
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const bancoIgreja = window.supabase.createClient(
+  "https://sirossycqjrhuykhrzjx.supabase.co",
+  "sb_publishable_FbLe5W3EOHWobDMW9U-Izw_mPZBWPDd",
+  { auth: { persistSession: false } }
+);
 
+const painel = document.getElementById("admin");
+
+if (painel) {
+  painel.innerHTML = `
+  <h2>Painel do Administrador</h2>
+  <form id="loginIgreja">
+    <label for="emailAdmin">E-mail</label>
+    <input id="emailAdmin" type="email" required>
+    <label for="senhaAdmin">Senha</label>
+    <input id="senhaAdmin" type="password" required>
+    <button type="submit">Entrar</button>
+  </form>
+  <p id="statusAdmin" role="status"></p>
+  <div id="areaAdmin" hidden>
+    <h3>Pedidos de oração</h3>
+    <div id="listaPedidos"></div>
+    <button id="sairAdmin">Sair</button>
+  </div>`;
+
+  const login = document.getElementById("loginIgreja");
+  const status = document.getElementById("statusAdmin");
+  const area = document.getElementById("areaAdmin");
+  const lista = document.getElementById("listaPedidos");
+
+  login.onsubmit = async (evento) => {
+    evento.preventDefault();
+    status.textContent = "Verificando acesso...";
+
+    const { data, error } =
+      await bancoIgreja.auth.signInWithPassword({
+        email: document.getElementById("emailAdmin").value.trim(),
+        password: document.getElementById("senhaAdmin").value
+      });
+
+    document.getElementById("senhaAdmin").value = "";
+
+    if (error) {
+      status.textContent = "Confira o e-mail e a senha.";
+      return;
+    }
+
+    if (data.user.id !== "0aecfb01-ca7a-427a-963e-798c4313dddf") {
+      await bancoIgreja.auth.signOut();
+      status.textContent = "Acesso não autorizado.";
+      return;
+    }
+
+    login.hidden = true;
+    area.hidden = false;
+    status.textContent = "Bem-vindo ao painel!";
+
+    const { data: pedidos, error: falha } =
+      await bancoIgreja.from("pedidos_oracao").select("*").limit(100);
+
+    lista.replaceChildren();
+
+    if (falha) {
+      lista.textContent = "Erro ao consultar pedidos.";
+      return;
+    }
+
+    if (!pedidos.length) {
+      lista.textContent = "Nenhum pedido encontrado.";
+      return;
+    }
+
+    pedidos.forEach(pedido => {
+      const item = document.createElement("p");
+      item.textContent = Object.entries(pedido)
+        .map(([campo, valor]) => campo + ": " + valor)
+        .join(" | ");
+      lista.appendChild(item);
+    });
+  };
+
+  document.getElementById("sairAdmin").onclick = async () => {
+    lista.replaceChildren();
+    area.hidden = true;
+    await bancoIgreja.auth.signOut();
+    login.reset();
+    login.hidden = false;
+    status.textContent = "Você saiu do painel.";
+  };
+}
+</script>
 <footer>
 <p>Igreja Pentecostal Rebanho do Senhor Jesus Cristo</p>
 <p>Jesus Cristo é o Senhor!</p>
