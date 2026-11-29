@@ -86,6 +86,15 @@ section{scroll-margin-top:20px}
 #loginIgreja{display:grid;gap:10px;max-width:450px}
 #statusOracao{font-weight:bold}
 .pedido-privado{background:#f0f7f2;border-left:3px solid #228b57;padding:12px;border-radius:8px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.audio-oracao{max-width:650px;margin-top:22px;padding:16px;border:1px solid #c7decf;border-radius:14px;background:#f4faf6}
+.audio-oracao h3{margin:0 0 8px}
+.audio-acoes{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.audio-acoes button{background:#17643b;color:white;border:0;border-radius:11px;padding:13px 15px;font-size:16px;font-weight:bold;cursor:pointer}
+.audio-acoes button:disabled{opacity:.5;cursor:not-allowed}
+.audio-oracao audio{width:100%;margin:12px 0}
+.audio-oracao input{width:100%;padding:12px;font:inherit;border-radius:9px;border:1px solid #a6bfae}
+.audio-oracao small{color:#506e5a}
+.audio-oracao [hidden]{display:none!important}
 .campo-oculto{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 h2{color:#17643b}
 footer{
@@ -175,10 +184,27 @@ Nossa Localização</a>
 <label for="mensagemOracao">Seu pedido de oração</label>
 <textarea id="mensagemOracao" name="mensagem" minlength="5" maxlength="2000" required placeholder="Escreva seu pedido com suas palavras"></textarea>
 <div class="campo-oculto" aria-hidden="true"><label for="siteOracao">Não preencher</label><input id="siteOracao" type="text" tabindex="-1" autocomplete="off"></div>
-<small>Pedido particular: acessível apenas à equipe autorizada. Não inclua senhas ou dados financeiros. O envio de áudios e as respostas particulares ainda estão em preparação.</small>
+<small>Pedido particular: acessível apenas à equipe autorizada. Não inclua senhas ou dados financeiros. As respostas particulares ainda estão em preparação.</small>
 <button id="enviarOracao" type="submit">🙏 Enviar meu pedido de oração</button>
 <p id="statusOracao" role="status" aria-live="polite"></p>
 </form>
+<div class="audio-oracao" id="audioOracao">
+<h3>🎙️ Prefere falar? Grave seu pedido</h3>
+<p>Toque em <strong>Gravar áudio</strong>, fale sua mensagem e depois em <strong>Parar</strong>. Ouça antes de enviar. Gravação de até 60 segundos.</p>
+<label for="nomeAudio">Seu nome (opcional)</label>
+<input id="nomeAudio" maxlength="80" placeholder="Como prefere ser chamado" autocomplete="name">
+<div class="audio-acoes">
+<button type="button" id="iniciarAudio">🎙️ Gravar áudio</button>
+<button type="button" id="pararAudio" disabled>⏹ Parar</button>
+<button type="button" id="refazerAudio" disabled>↻ Regravar</button>
+</div>
+<audio id="ouvirAudio" controls hidden></audio>
+<div class="audio-acoes">
+<button type="button" id="enviarAudio" disabled>🙏 Enviar áudio de oração</button>
+</div>
+<small>Ao gravar, o navegador solicitará permissão para usar o microfone. A gravação não será publicada. Não inclua senhas ou dados bancários.</small>
+<p role="status" aria-live="polite" id="statusAudio"></p>
+</div>
 </section>
 
 <section id="palavra">
@@ -285,6 +311,113 @@ if (formOracao) {
   });
 }
 
+// Gravação voluntária de pedido de oração no próprio navegador.
+const iniciarAudio = document.getElementById("iniciarAudio");
+if (iniciarAudio) {
+  const pararAudio = document.getElementById("pararAudio");
+  const refazerAudio = document.getElementById("refazerAudio");
+  const enviarAudio = document.getElementById("enviarAudio");
+  const ouvirAudio = document.getElementById("ouvirAudio");
+  const statusAudio = document.getElementById("statusAudio");
+  let gravador = null, gravacao = null, partes = [], urlAudio = null, fluxo = null;
+  let corteAutomatico = null, mimeEscolhido = "";
+  function soltarMicrofone() {
+    if (fluxo) { fluxo.getTracks().forEach(f => f.stop()); fluxo = null; }
+    if (corteAutomatico) { clearTimeout(corteAutomatico); corteAutomatico = null; }
+  }
+  function descartarGravacao() {
+    gravacao = null;
+    ouvirAudio.pause();
+    ouvirAudio.removeAttribute("src");
+    ouvirAudio.load();
+    ouvirAudio.hidden = true;
+    if (urlAudio) { URL.revokeObjectURL(urlAudio); urlAudio = null; }
+    enviarAudio.disabled = true;
+    refazerAudio.disabled = true;
+  }
+  iniciarAudio.onclick = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      statusAudio.textContent = "Este navegador não permite gravar áudio. Tente no Chrome ou Safari atualizado.";
+      return;
+    }
+    descartarGravacao();
+    try {
+      fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const formatos = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      mimeEscolhido = formatos.find(f => MediaRecorder.isTypeSupported(f)) || "";
+      gravador = new MediaRecorder(fluxo, mimeEscolhido ? { mimeType: mimeEscolhido } : {});
+      partes = [];
+      gravador.ondataavailable = e => { if (e.data.size > 0) partes.push(e.data); };
+      gravador.onerror = () => { statusAudio.textContent = "Não foi possível continuar a gravação."; soltarMicrofone(); };
+      gravador.onstop = () => {
+        soltarMicrofone();
+        iniciarAudio.disabled = false;
+        pararAudio.disabled = true;
+        const tipo = (gravador.mimeType || mimeEscolhido).split(";")[0] || "audio/webm";
+        gravacao = new Blob(partes, { type: tipo });
+        if (!gravacao.size || gravacao.size > 3 * 1024 * 1024) {
+          descartarGravacao();
+          statusAudio.textContent = "Gravação vazia ou grande demais. Grave uma mensagem mais curta.";
+          return;
+        }
+        urlAudio = URL.createObjectURL(gravacao);
+        ouvirAudio.src = urlAudio;
+        ouvirAudio.hidden = false;
+        enviarAudio.disabled = false;
+        refazerAudio.disabled = false;
+        statusAudio.textContent = "Gravação pronta. Ouça antes de enviar ou escolha Regravar.";
+      };
+      gravador.start();
+      iniciarAudio.disabled = true;
+      pararAudio.disabled = false;
+      statusAudio.textContent = "Gravando... pressione Parar quando terminar.";
+      corteAutomatico = setTimeout(() => {
+        if (gravador && gravador.state === "recording") gravador.stop();
+      }, 60000);
+    } catch (_) {
+      soltarMicrofone();
+      iniciarAudio.disabled = false;
+      statusAudio.textContent = "Permita o uso do microfone nas configurações do navegador para gravar.";
+    }
+  };
+  pararAudio.onclick = () => {
+    if (gravador && gravador.state === "recording") gravador.stop();
+  };
+  refazerAudio.onclick = () => {
+    descartarGravacao();
+    statusAudio.textContent = "Gravação descartada. Toque em Gravar áudio para começar novamente.";
+  };
+  enviarAudio.onclick = async () => {
+    if (!gravacao || !gravacao.size) return;
+    const nome = document.getElementById("nomeAudio").value.trim() || "Anônimo";
+    if (nome.length > 80) { statusAudio.textContent = "Nome muito longo."; return; }
+    enviarAudio.disabled = true;
+    iniciarAudio.disabled = true;
+    refazerAudio.disabled = true;
+    statusAudio.textContent = "Enviando a gravação...";
+    try {
+      const tipos = {"audio/webm":".webm","audio/mp4":".m4a","audio/ogg":".ogg","audio/mpeg":".mp3"};
+      const ext = tipos[gravacao.type];
+      if (!ext) throw new Error("Formato incompatível");
+      const caminho = crypto.randomUUID() + ext;
+      const { error: falhaArquivo } = await bancoIgreja.storage
+        .from("audios-oracao").upload(caminho, gravacao,
+          { contentType: gravacao.type, cacheControl:"0", upsert:false });
+      if (falhaArquivo) throw falhaArquivo;
+      const { error: falhaRegistro } = await bancoIgreja.from("pedidos_oracao_audio")
+        .insert({ nome, caminho });
+      if (falhaRegistro) throw falhaRegistro;
+      descartarGravacao();
+      document.getElementById("nomeAudio").value = "";
+      statusAudio.textContent = "Áudio enviado com sucesso! Sua mensagem será recebida pela equipe pastoral.";
+    } catch (_) {
+      statusAudio.textContent = "Não foi possível enviar o áudio. É necessário configurar o armazenamento seguro no Supabase. Você pode tentar novamente.";
+      enviarAudio.disabled = false;
+      refazerAudio.disabled = false;
+    } finally { iniciarAudio.disabled = false; }
+  };
+}
+
 const painel = document.getElementById("admin");
 
 if (painel) {
@@ -337,9 +470,10 @@ if (painel) {
     status.textContent = "Bem-vindo ao painel!";
 
     lista.textContent = "Carregando pedidos...";
-    const [antigos, novos] = await Promise.all([
+    const [antigos, novos, audios] = await Promise.all([
       bancoIgreja.from("pedidos_oracao").select("*").limit(100),
-      bancoIgreja.from("pedidos_oracao_site").select("*").order("created_at", {ascending:false}).limit(100)
+      bancoIgreja.from("pedidos_oracao_site").select("*").order("created_at", {ascending:false}).limit(100),
+      bancoIgreja.from("pedidos_oracao_audio").select("nome,caminho,created_at").order("created_at", {ascending:false}).limit(100)
     ]);
     lista.replaceChildren();
 
@@ -375,10 +509,40 @@ if (painel) {
       aviso("O formulário novo ainda precisa ser configurado no Supabase. Código: " +
         (novos.error.code || "desconhecido"));
     }
+    if (audios.error) {
+      aviso("A área de áudios ainda precisa ser configurada no Supabase. Código: " +
+        (audios.error.code || "desconhecido"));
+    } else if (audios.data && audios.data.length) {
+      const cabecalho = document.createElement("h4");
+      cabecalho.textContent = "Pedidos de oração por áudio";
+      lista.appendChild(cabecalho);
+      for (const pedido of audios.data) {
+        const item = document.createElement("div");
+        item.className = "pedido-privado";
+        const data = pedido.created_at ? new Date(pedido.created_at).toLocaleString("pt-BR") : "";
+        const legenda = document.createElement("p");
+        legenda.textContent = (pedido.nome || "Anônimo") + (data ? " — " + data : "");
+        item.appendChild(legenda);
+        const { data: url, error: erroUrl } = await bancoIgreja.storage
+          .from("audios-oracao").createSignedUrl(pedido.caminho, 120);
+        if (!erroUrl && url && url.signedUrl) {
+          const player = document.createElement("audio");
+          player.controls = true;
+          player.src = url.signedUrl;
+          player.style.maxWidth = "100%";
+          item.appendChild(player);
+        } else {
+          const erro = document.createElement("p");
+          erro.textContent = "Não foi possível abrir o áudio. Verifique a permissão do armazenamento.";
+          item.appendChild(erro);
+        }
+        lista.appendChild(item);
+      }
+    }
     mostrar("Pedidos recebidos pelo site", novos.data, true);
     mostrar("Pedidos anteriores", antigos.data, false);
     if (!antigos.error && !novos.error &&
-      !(antigos.data || []).length && !(novos.data || []).length) {
+      !(antigos.data || []).length && !(novos.data || []).length && !(audios.data || []).length && !audios.error) {
       aviso("Nenhum pedido encontrado.");
     }
   };
