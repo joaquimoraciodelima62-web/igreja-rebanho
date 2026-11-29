@@ -76,6 +76,17 @@ box-shadow:0 3px 12px #0000000d;
 .admin-pending{background:#eaf6ee;border-radius:10px;padding:14px 16px;color:#174c32}
 .tag{display:inline-block;background:#e7f5eb;padding:4px 10px;border-radius:20px;color:#17643b;font-size:13px}
 section{scroll-margin-top:20px}
+.form-oracao{display:grid;gap:10px;max-width:650px}
+.form-oracao label{font-weight:bold}
+.form-oracao input,.form-oracao textarea,#loginIgreja input{width:100%;padding:12px;border:1px solid #a6bfae;border-radius:9px;font:inherit;color:#174c32;background:white}
+.form-oracao textarea{min-height:130px;resize:vertical}
+.form-oracao button,#loginIgreja button,#sairAdmin{background:#17643b;color:white;font:inherit;font-weight:bold;border:0;border-radius:10px;padding:13px 20px;cursor:pointer}
+.form-oracao button:disabled{opacity:.6;cursor:wait}
+.form-oracao small{color:#506e5a}
+#loginIgreja{display:grid;gap:10px;max-width:450px}
+#statusOracao{font-weight:bold}
+.pedido-privado{background:#f0f7f2;border-left:3px solid #228b57;padding:12px;border-radius:8px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.campo-oculto{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 h2{color:#17643b}
 footer{
 background:#10452b;
@@ -157,8 +168,17 @@ Nossa Localização</a>
 
 <section id="oracao">
 <h2>🙏 Sala de Oração</h2>
-<p>Um espaço dedicado à oração e à intercessão.</p>
-<p>Em preparação: pedidos por texto ou áudio, com opção de atendimento particular. As mensagens somente serão enviadas quando ativarmos esse recurso com segurança.</p>
+<p>Precisa de oração? Você pode escrever seu pedido para a equipe pastoral. Seu pedido não será publicado no site.</p>
+<form id="formOracao" class="form-oracao">
+<label for="nomeOracao">Seu nome (opcional)</label>
+<input id="nomeOracao" name="nome" maxlength="80" autocomplete="name" placeholder="Como prefere ser chamado">
+<label for="mensagemOracao">Seu pedido de oração</label>
+<textarea id="mensagemOracao" name="mensagem" minlength="5" maxlength="2000" required placeholder="Escreva seu pedido com suas palavras"></textarea>
+<div class="campo-oculto" aria-hidden="true"><label for="siteOracao">Não preencher</label><input id="siteOracao" type="text" tabindex="-1" autocomplete="off"></div>
+<small>Pedido particular: acessível apenas à equipe autorizada. Não inclua senhas ou dados financeiros. O envio de áudios e as respostas particulares ainda estão em preparação.</small>
+<button id="enviarOracao" type="submit">🙏 Enviar meu pedido de oração</button>
+<p id="statusOracao" role="status" aria-live="polite"></p>
+</form>
 </section>
 
 <section id="palavra">
@@ -234,6 +254,37 @@ const bancoIgreja = window.supabase.createClient(
   { auth: { persistSession: false } }
 );
 
+const formOracao = document.getElementById("formOracao");
+if (formOracao) {
+  formOracao.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const statusOracao = document.getElementById("statusOracao");
+    const botao = document.getElementById("enviarOracao");
+    if (document.getElementById("siteOracao").value) return;
+    const nome = document.getElementById("nomeOracao").value.trim() || "Anônimo";
+    const mensagem = document.getElementById("mensagemOracao").value.trim();
+    if (nome.length > 80 || mensagem.length < 5 || mensagem.length > 2000) {
+      statusOracao.textContent = "Confira o tamanho do seu pedido.";
+      return;
+    }
+    botao.disabled = true;
+    statusOracao.textContent = "Enviando seu pedido...";
+    try {
+      const { error } = await bancoIgreja.from("pedidos_oracao_site").insert({ nome, mensagem });
+      if (error) {
+        statusOracao.textContent = "O envio ainda não foi concluído. A equipe está configurando este serviço. Tente novamente mais tarde.";
+      } else {
+        formOracao.reset();
+        statusOracao.textContent = "Pedido de oração recebido com sucesso. Deus abençoe!";
+      }
+    } catch (_) {
+      statusOracao.textContent = "Não foi possível enviar agora. Tente novamente mais tarde.";
+    } finally {
+      botao.disabled = false;
+    }
+  });
+}
+
 const painel = document.getElementById("admin");
 
 if (painel) {
@@ -285,30 +336,51 @@ if (painel) {
     area.hidden = false;
     status.textContent = "Bem-vindo ao painel!";
 
-    const { data: pedidos, error: falha } =
-      await bancoIgreja.from("pedidos_oracao").select("*").limit(100);
-
+    lista.textContent = "Carregando pedidos...";
+    const [antigos, novos] = await Promise.all([
+      bancoIgreja.from("pedidos_oracao").select("*").limit(100),
+      bancoIgreja.from("pedidos_oracao_site").select("*").order("created_at", {ascending:false}).limit(100)
+    ]);
     lista.replaceChildren();
 
-    if (falha) {
-      const codigo = falha.code || "sem código";
-      const detalhe = falha.message || "Não foi possível obter detalhes.";
-      lista.textContent = "Não foi possível consultar os pedidos. Código: " + codigo + ". Detalhe: " + detalhe;
-      return;
+    function aviso(texto) {
+      const p = document.createElement("p");
+      p.textContent = texto;
+      lista.appendChild(p);
+    }
+    function mostrar(titulo, pedidos, novosPedidos) {
+      if (!pedidos || !pedidos.length) return;
+      const subtitulo = document.createElement("h4");
+      subtitulo.textContent = titulo;
+      lista.appendChild(subtitulo);
+      pedidos.forEach(pedido => {
+        const item = document.createElement("div");
+        item.className = "pedido-privado";
+        if (novosPedidos) {
+          const data = pedido.created_at ? new Date(pedido.created_at).toLocaleString("pt-BR") : "";
+          item.textContent = (pedido.nome || "Anônimo") + (data ? " — " + data : "") + "\n" + (pedido.mensagem || "");
+        } else {
+          item.textContent = Object.entries(pedido).map(([campo, valor]) =>
+            campo + ": " + valor).join(" | ");
+        }
+        lista.appendChild(item);
+      });
     }
 
-    if (!pedidos.length) {
-      lista.textContent = "Nenhum pedido encontrado.";
-      return;
+    if (antigos.error) {
+      aviso("Não foi possível consultar os pedidos anteriores. Código: " +
+        (antigos.error.code || "desconhecido"));
     }
-
-    pedidos.forEach(pedido => {
-      const item = document.createElement("p");
-      item.textContent = Object.entries(pedido)
-        .map(([campo, valor]) => campo + ": " + valor)
-        .join(" | ");
-      lista.appendChild(item);
-    });
+    if (novos.error) {
+      aviso("O formulário novo ainda precisa ser configurado no Supabase. Código: " +
+        (novos.error.code || "desconhecido"));
+    }
+    mostrar("Pedidos recebidos pelo site", novos.data, true);
+    mostrar("Pedidos anteriores", antigos.data, false);
+    if (!antigos.error && !novos.error &&
+      !(antigos.data || []).length && !(novos.data || []).length) {
+      aviso("Nenhum pedido encontrado.");
+    }
   };
 
   document.getElementById("sairAdmin").onclick = async () => {
