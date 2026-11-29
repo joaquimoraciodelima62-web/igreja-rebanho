@@ -291,7 +291,9 @@ if (painel) {
     lista.replaceChildren();
 
     if (falha) {
-      lista.textContent = "Erro ao consultar pedidos.";
+      const codigo = falha.code || "sem código";
+      const detalhe = falha.message || "Não foi possível obter detalhes.";
+      lista.textContent = "Não foi possível consultar os pedidos. Código: " + codigo + ". Detalhe: " + detalhe;
       return;
     }
 
