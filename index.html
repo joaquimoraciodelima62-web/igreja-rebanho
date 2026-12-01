@@ -85,6 +85,9 @@ section{scroll-margin-top:20px}
 .form-oracao small{color:#506e5a}
 #loginIgreja{display:grid;gap:10px;max-width:450px}
 #statusOracao{font-weight:bold}
+.botao-oracao-realizada{border:1px solid #17643b;background:#fff;color:#17643b;font:inherit;font-weight:bold;border-radius:9px;padding:9px 12px;margin-top:10px;cursor:pointer}
+.botao-oracao-realizada:disabled{opacity:.6;cursor:wait}
+.estado-oracao{display:block;font-weight:bold;margin:9px 0 2px}
 .pedido-privado{background:#f0f7f2;border-left:3px solid #228b57;padding:12px;border-radius:8px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .audio-oracao{max-width:650px;margin-top:22px;padding:16px;border:1px solid #c7decf;border-radius:14px;background:#f4faf6}
 .audio-oracao h3{margin:0 0 8px}
@@ -473,7 +476,7 @@ if (painel) {
     const [antigos, novos, audios] = await Promise.all([
       bancoIgreja.from("pedidos_oracao").select("*").limit(100),
       bancoIgreja.from("pedidos_oracao_site").select("*").order("created_at", {ascending:false}).limit(100),
-      bancoIgreja.from("pedidos_oracao_audio").select("nome,caminho,created_at").order("created_at", {ascending:false}).limit(100)
+      bancoIgreja.from("pedidos_oracao_audio").select("id,nome,caminho,created_at,oracao_realizada").order("created_at", {ascending:false}).limit(100)
     ]);
     lista.replaceChildren();
 
@@ -482,6 +485,33 @@ if (painel) {
       p.textContent = texto;
       lista.appendChild(p);
     }
+    function botaoAcompanhamento(item, pedido, tabela) {
+      const estado = document.createElement("span");
+      estado.className = "estado-oracao";
+      const botao = document.createElement("button");
+      botao.type = "button";
+      botao.className = "botao-oracao-realizada";
+      function atualizarVisual() {
+        estado.textContent = pedido.oracao_realizada ? "✅ Oração realizada" : "⏳ Aguardando oração";
+        botao.textContent = pedido.oracao_realizada ? "↩ Marcar como aguardando" : "🙏 Marcar oração realizada";
+      }
+      atualizarVisual();
+      botao.onclick = async () => {
+        botao.disabled = true;
+        const proximo = !pedido.oracao_realizada;
+        const { error } = await bancoIgreja.from(tabela)
+          .update({ oracao_realizada: proximo }).eq("id", pedido.id);
+        if (error) {
+          estado.textContent = "Não foi possível salvar. Código: " + (error.code || "desconhecido");
+        } else {
+          pedido.oracao_realizada = proximo;
+          atualizarVisual();
+        }
+        botao.disabled = false;
+      };
+      item.append(estado, botao);
+    }
+
     function mostrar(titulo, pedidos, novosPedidos) {
       if (!pedidos || !pedidos.length) return;
       const subtitulo = document.createElement("h4");
@@ -493,6 +523,7 @@ if (painel) {
         if (novosPedidos) {
           const data = pedido.created_at ? new Date(pedido.created_at).toLocaleString("pt-BR") : "";
           item.textContent = (pedido.nome || "Anônimo") + (data ? " — " + data : "") + "\n" + (pedido.mensagem || "");
+          botaoAcompanhamento(item, pedido, "pedidos_oracao_site");
         } else {
           item.textContent = Object.entries(pedido).map(([campo, valor]) =>
             campo + ": " + valor).join(" | ");
@@ -536,6 +567,7 @@ if (painel) {
           erro.textContent = "Não foi possível abrir o áudio. Verifique a permissão do armazenamento.";
           item.appendChild(erro);
         }
+        botaoAcompanhamento(item, pedido, "pedidos_oracao_audio");
         lista.appendChild(item);
       }
     }
