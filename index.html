@@ -527,7 +527,7 @@ if (painel) {
     if (listaPastor) {
       const { data: mensagensPastor, error: falhaPastor } = await bancoIgreja
         .from("mensagens_pastor")
-        .select("nome,mensagem,created_at")
+        .select("id,nome,mensagem,created_at,atendimento_realizado")
         .order("created_at", { ascending: false }).limit(100);
       listaPastor.replaceChildren();
       if (falhaPastor) {
@@ -542,6 +542,35 @@ if (painel) {
           const data = msg.created_at ? new Date(msg.created_at).toLocaleString("pt-BR") : "";
           bloco.textContent = (msg.nome || "Anônimo") + (data ? " — " + data : "") +
             "\\n" + (msg.mensagem || "");
+          const estado = document.createElement("span");
+          estado.className = "estado-oracao";
+          const botao = document.createElement("button");
+          botao.type = "button";
+          botao.className = "botao-oracao-realizada";
+          function atualizarAtendimento() {
+            estado.textContent = msg.atendimento_realizado
+              ? "✅ Atendimento realizado" : "⏳ Aguardando atendimento";
+            botao.textContent = msg.atendimento_realizado
+              ? "↩ Voltar a aguardando" : "✅ Marcar atendimento realizado";
+          }
+          atualizarAtendimento();
+          botao.onclick = async () => {
+            botao.disabled = true;
+            const proximo = !msg.atendimento_realizado;
+            const { error: erroAtualizacao } = await bancoIgreja
+              .from("mensagens_pastor")
+              .update({ atendimento_realizado: proximo })
+              .eq("id", msg.id);
+            if (erroAtualizacao) {
+              estado.textContent = "Não foi possível atualizar. Código: " +
+                (erroAtualizacao.code || "desconhecido");
+            } else {
+              msg.atendimento_realizado = proximo;
+              atualizarAtendimento();
+            }
+            botao.disabled = false;
+          };
+          bloco.append(estado, botao);
           listaPastor.appendChild(bloco);
         }
       }
