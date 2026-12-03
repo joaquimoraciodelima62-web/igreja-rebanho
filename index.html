@@ -233,8 +233,17 @@ Nossa Localização</a>
 
 <section id="pastor">
 <h2>💬 Sala do Pastor</h2>
-<p>Espaço de orientação espiritual.</p>
-<p>Em preparação: mensagens particulares por texto ou áudio, que poderão ser respondidas pela equipe pastoral autorizada. Nenhuma conversa pessoal será publicada na página.</p>
+<p>Deseja conversar com a equipe pastoral? Escreva sua mensagem neste espaço reservado. Ela não aparecerá publicamente no site.</p>
+<form id="formPastor" class="form-oracao">
+<label for="nomePastor">Como prefere ser chamado? (opcional)</label>
+<input id="nomePastor" maxlength="80" autocomplete="name" placeholder="Seu primeiro nome ou apelido">
+<label for="mensagemPastor">Mensagem particular</label>
+<textarea id="mensagemPastor" minlength="5" maxlength="2000" required placeholder="Escreva sua mensagem para a equipe pastoral"></textarea>
+<div class="campo-oculto" aria-hidden="true"><label for="sitePastor">Não preencher</label><input type="text" id="sitePastor" tabindex="-1" autocomplete="off"></div>
+<small>Somente o administrador autorizado poderá ler a mensagem. Não envie senhas, documentos ou informações bancárias. A resposta particular e o envio por áudio ainda serão preparados.</small>
+<button id="enviarPastor" type="submit">💬 Enviar mensagem particular</button>
+<p id="statusPastor" role="status" aria-live="polite"></p>
+</form>
 </section>
 
 <section id="agenda">
@@ -308,6 +317,38 @@ if (formOracao) {
       }
     } catch (_) {
       statusOracao.textContent = "Não foi possível enviar agora. Tente novamente mais tarde.";
+    } finally {
+      botao.disabled = false;
+    }
+  });
+}
+
+const formPastor = document.getElementById("formPastor");
+if (formPastor) {
+  formPastor.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (document.getElementById("sitePastor").value) return;
+    const status = document.getElementById("statusPastor");
+    const botao = document.getElementById("enviarPastor");
+    const nome = document.getElementById("nomePastor").value.trim() || "Anônimo";
+    const mensagem = document.getElementById("mensagemPastor").value.trim();
+    if (nome.length > 80 || mensagem.length < 5 || mensagem.length > 2000) {
+      status.textContent = "Confira o tamanho da mensagem.";
+      return;
+    }
+    botao.disabled = true;
+    status.textContent = "Enviando mensagem particular...";
+    try {
+      const { error } = await bancoIgreja.from("mensagens_pastor")
+        .insert({ nome, mensagem });
+      if (error) {
+        status.textContent = "Não foi possível enviar. O serviço particular ainda está sendo configurado.";
+      } else {
+        formPastor.reset();
+        status.textContent = "Mensagem recebida com sucesso pela equipe pastoral.";
+      }
+    } catch (_) {
+      status.textContent = "Não foi possível enviar agora. Tente novamente mais tarde.";
     } finally {
       botao.disabled = false;
     }
@@ -437,6 +478,8 @@ if (painel) {
   <div id="areaAdmin" hidden>
     <h3>Pedidos de oração</h3>
     <div id="listaPedidos"></div>
+    <h3>💬 Mensagens particulares da Sala do Pastor</h3>
+    <div id="listaMensagensPastor" aria-live="polite">Carregando...</div>
     <button id="sairAdmin">Sair</button>
   </div>`;
 
@@ -479,6 +522,30 @@ if (painel) {
       bancoIgreja.from("pedidos_oracao_audio").select("id,nome,caminho,created_at,oracao_realizada").order("created_at", {ascending:false}).limit(100)
     ]);
     lista.replaceChildren();
+
+    const listaPastor = document.getElementById("listaMensagensPastor");
+    if (listaPastor) {
+      const { data: mensagensPastor, error: falhaPastor } = await bancoIgreja
+        .from("mensagens_pastor")
+        .select("nome,mensagem,created_at")
+        .order("created_at", { ascending: false }).limit(100);
+      listaPastor.replaceChildren();
+      if (falhaPastor) {
+        listaPastor.textContent = "Mensagens particulares ainda não configuradas no Supabase. Código: " +
+          (falhaPastor.code || "desconhecido");
+      } else if (!mensagensPastor.length) {
+        listaPastor.textContent = "Nenhuma mensagem particular recebida.";
+      } else {
+        for (const msg of mensagensPastor) {
+          const bloco = document.createElement("div");
+          bloco.className = "pedido-privado";
+          const data = msg.created_at ? new Date(msg.created_at).toLocaleString("pt-BR") : "";
+          bloco.textContent = (msg.nome || "Anônimo") + (data ? " — " + data : "") +
+            "\\n" + (msg.mensagem || "");
+          listaPastor.appendChild(bloco);
+        }
+      }
+    }
 
     function aviso(texto) {
       const p = document.createElement("p");
@@ -581,6 +648,7 @@ if (painel) {
 
   document.getElementById("sairAdmin").onclick = async () => {
     lista.replaceChildren();
+    document.getElementById("listaMensagensPastor").replaceChildren();
     area.hidden = true;
     await bancoIgreja.auth.signOut();
     login.reset();
