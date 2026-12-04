@@ -240,9 +240,25 @@ Nossa Localização</a>
 <label for="mensagemPastor">Mensagem particular</label>
 <textarea id="mensagemPastor" minlength="5" maxlength="2000" required placeholder="Escreva sua mensagem para a equipe pastoral"></textarea>
 <div class="campo-oculto" aria-hidden="true"><label for="sitePastor">Não preencher</label><input type="text" id="sitePastor" tabindex="-1" autocomplete="off"></div>
-<small>Somente o administrador autorizado poderá ler a mensagem. Não envie senhas, documentos ou informações bancárias. A resposta particular e o envio por áudio ainda serão preparados.</small>
+<small>Somente o administrador autorizado poderá ler a mensagem. Não envie senhas, documentos ou informações bancárias. Depois do envio, guarde seu código particular: ele é necessário para consultar a resposta e não poderá ser recuperado.</small>
 <button id="enviarPastor" type="submit">💬 Enviar mensagem particular</button>
 <p id="statusPastor" role="status" aria-live="polite"></p>
+<div id="reciboPastor" hidden>
+  <p><strong>🔐 Seu código particular de acompanhamento:</strong></p>
+  <textarea id="codigoEmitidoPastor" readonly rows="2" aria-label="Código particular recebido" style="width:100%"></textarea>
+  <button type="button" id="copiarCodigoPastor">📋 Copiar código</button>
+  <p><strong>Guarde este código em lugar seguro.</strong> Quem possuir o código poderá consultar a resposta. Ele não será enviado por e-mail e não poderá ser recuperado.</p>
+</div>
+</form>
+<hr>
+<h3>📬 Consultar resposta do pastor</h3>
+<p>Já enviou uma mensagem? Digite o código particular que recebeu para consultar a resposta.</p>
+<form id="formConsultaPastor" class="form-oracao">
+  <label for="codigoConsultaPastor">Código particular</label>
+  <input id="codigoConsultaPastor" type="text" autocomplete="off" spellcheck="false" maxlength="64" required placeholder="Cole seu código aqui">
+  <button type="submit" id="consultarPastor">Consultar minha resposta</button>
+  <p id="statusConsultaPastor" role="status" aria-live="polite"></p>
+  <div id="respostaConsultaPastor" class="pedido-privado" hidden></div>
 </form>
 </section>
 
@@ -323,6 +339,68 @@ if (formOracao) {
   });
 }
 
+function codigoPrivadoPastor() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+async function hashPrivadoPastor(codigo) {
+  const buffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codigo));
+  return Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+const copiarCodigoPastor = document.getElementById("copiarCodigoPastor");
+if (copiarCodigoPastor) {
+  copiarCodigoPastor.onclick = async () => {
+    const campo = document.getElementById("codigoEmitidoPastor");
+    try {
+      await navigator.clipboard.writeText(campo.value);
+      copiarCodigoPastor.textContent = "✅ Código copiado";
+    } catch (_) {
+      campo.focus();
+      campo.select();
+      copiarCodigoPastor.textContent = "Selecione e copie o código";
+    }
+  };
+}
+const consultaPastor = document.getElementById("formConsultaPastor");
+if (consultaPastor) {
+  consultaPastor.addEventListener("submit", async evento => {
+    evento.preventDefault();
+    const campo = document.getElementById("codigoConsultaPastor");
+    const codigo = campo.value.trim().toLowerCase();
+    const status = document.getElementById("statusConsultaPastor");
+    const resposta = document.getElementById("respostaConsultaPastor");
+    const botao = document.getElementById("consultarPastor");
+    resposta.hidden = true;
+    resposta.textContent = "";
+    if (!/^[0-9a-f]{32}$/.test(codigo)) {
+      status.textContent = "Confira seu código particular (32 caracteres).";
+      return;
+    }
+    botao.disabled = true;
+    status.textContent = "Consultando sua resposta...";
+    try {
+      const hash = await hashPrivadoPastor(codigo);
+      const {data, error} = await bancoIgreja.rpc("consultar_resposta_pastoral", {p_codigo_hash:hash});
+      if (error) {
+        status.textContent = "Consulta ainda não disponível. Confirme a configuração no Supabase.";
+      } else if (!data || !data.length) {
+        status.textContent = "Código não encontrado. Confira se foi digitado corretamente.";
+      } else if (!data[0].data_resposta) {
+        status.textContent = "Mensagem recebida. A equipe pastoral ainda está preparando a resposta.";
+      } else {
+        status.textContent = "✅ Resposta pastoral disponível:";
+        resposta.textContent = data[0].resposta || "";
+        resposta.hidden = false;
+      }
+    } catch (_) {
+      status.textContent = "Não foi possível consultar agora. Tente novamente.";
+    } finally {
+      botao.disabled = false;
+    }
+  });
+}
 const formPastor = document.getElementById("formPastor");
 if (formPastor) {
   formPastor.addEventListener("submit", async (evento) => {
@@ -338,14 +416,20 @@ if (formPastor) {
     }
     botao.disabled = true;
     status.textContent = "Enviando mensagem particular...";
+    document.getElementById("reciboPastor").hidden = true;
     try {
+      const codigo = codigoPrivadoPastor();
+      const codigo_hash = await hashPrivadoPastor(codigo);
       const { error } = await bancoIgreja.from("mensagens_pastor")
-        .insert({ nome, mensagem });
+        .insert({ nome, mensagem, codigo_hash });
       if (error) {
         status.textContent = "Não foi possível enviar. O serviço particular ainda está sendo configurado.";
       } else {
         formPastor.reset();
-        status.textContent = "Mensagem recebida com sucesso pela equipe pastoral.";
+        document.getElementById("codigoEmitidoPastor").value = codigo;
+        document.getElementById("copiarCodigoPastor").textContent = "📋 Copiar código";
+        document.getElementById("reciboPastor").hidden = false;
+        status.textContent = "✅ Mensagem recebida! Copie e guarde seu código abaixo para consultar a resposta.";
       }
     } catch (_) {
       status.textContent = "Não foi possível enviar agora. Tente novamente mais tarde.";
@@ -527,7 +611,7 @@ if (painel) {
     if (listaPastor) {
       const { data: mensagensPastor, error: falhaPastor } = await bancoIgreja
         .from("mensagens_pastor")
-        .select("id,nome,mensagem,created_at,atendimento_realizado")
+        .select("id,nome,mensagem,created_at,atendimento_realizado,resposta_pastor,respondida_em,codigo_hash")
         .order("created_at", { ascending: false }).limit(100);
       listaPastor.replaceChildren();
       if (falhaPastor) {
@@ -579,7 +663,8 @@ if (painel) {
           const resposta = document.createElement("textarea");
           resposta.rows = 4;
           resposta.maxLength = 2000;
-          resposta.placeholder = "Escreva a resposta pastoral aqui. Este rascunho não é enviado ao visitante.";
+          resposta.placeholder = "Escreva a resposta pastoral aqui.";
+          resposta.value = msg.resposta_pastor || "";
           resposta.style.width = "100%";
           resposta.style.padding = "12px";
           resposta.style.borderRadius = "9px";
@@ -605,7 +690,41 @@ if (painel) {
               retorno.textContent = "Selecione e copie o texto manualmente. Nenhuma mensagem foi enviada.";
             }
           };
-          bloco.append(tituloResposta, resposta, copiar, retorno);
+          const enviarResposta = document.createElement("button");
+          enviarResposta.type = "button";
+          enviarResposta.className = "botao-oracao-realizada";
+          enviarResposta.textContent = msg.respondida_em ? "💬 Atualizar resposta" : "💬 Publicar resposta particular";
+          const avisoEntrega = document.createElement("p");
+          avisoEntrega.textContent = msg.codigo_hash
+            ? (msg.respondida_em ? "✅ Resposta disponível para consulta pelo código particular." : "🔐 Visitante poderá consultar usando o código recebido.")
+            : "Esta é uma mensagem antiga, enviada sem código de consulta. Não é possível entregar uma resposta pelo site.";
+          if (!msg.codigo_hash) {
+            enviarResposta.disabled = true;
+          }
+          enviarResposta.onclick = async () => {
+            const texto = resposta.value.trim();
+            if (!texto || texto.length > 2000) {
+              retorno.textContent = "Escreva uma resposta de até 2.000 caracteres.";
+              return;
+            }
+            if (!confirm("Disponibilizar esta resposta para quem possui o código particular?")) return;
+            enviarResposta.disabled = true;
+            retorno.textContent = "Salvando resposta...";
+            const { error } = await bancoIgreja.from("mensagens_pastor")
+              .update({ resposta_pastor:texto, respondida_em:new Date().toISOString() })
+              .eq("id",msg.id);
+            if (error) {
+              retorno.textContent = "Falha ao publicar. Confira a configuração do Supabase. Código: " + (error.code || "desconhecido");
+            } else {
+              msg.resposta_pastor = texto;
+              msg.respondida_em = new Date().toISOString();
+              enviarResposta.textContent = "💬 Atualizar resposta";
+              avisoEntrega.textContent = "✅ Resposta disponível para consulta pelo código particular.";
+              retorno.textContent = "✅ Resposta publicada. O visitante pode consultá-la com seu código.";
+            }
+            enviarResposta.disabled = false;
+          };
+          bloco.append(tituloResposta, resposta, copiar, enviarResposta, avisoEntrega, retorno);
           listaPastor.appendChild(bloco);
         }
       }
