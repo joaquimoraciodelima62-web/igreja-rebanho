@@ -99,6 +99,15 @@ section{scroll-margin-top:20px}
 .audio-oracao small{color:#506e5a}
 .audio-oracao [hidden]{display:none!important}
 .palavra-vida{background:linear-gradient(140deg,#ffffff,#eaf6ee);border:1px solid #c6decf}
+.acervo-palavra{margin:18px 0;padding:18px;background:#f3faf5;border-radius:14px;border:1px solid #c9e1d1}
+.acervo-palavra .acervo-lista{display:grid;gap:12px}
+.acervo-palavra .acervo-item{padding:14px;border-radius:10px;background:white;border:1px solid #d1e5d7}
+.acervo-palavra .acervo-item h4{margin:0 0 6px}
+.acervo-palavra .acervo-item p{margin:5px 0}
+.acervo-palavra .acervo-item button{background:#17643b;color:white;border:none;border-radius:9px;padding:10px 14px;font-weight:bold;cursor:pointer;margin-top:8px}
+.acervo-palavra .acervo-player{margin-top:12px}
+.acervo-palavra .acervo-player iframe{width:100%;max-width:720px;aspect-ratio:16/9;border:0;border-radius:10px}
+.acervo-palavra .acervo-player audio{width:100%}
 .midia-palavra{margin:18px 0 4px;padding:16px;background:#f3faf5;border:1px solid #c9e1d1;border-radius:12px}
 .midia-palavra iframe{width:100%;max-width:720px;aspect-ratio:16/9;border:0;border-radius:10px;display:block}
 .midia-palavra audio{width:100%;max-width:600px;display:block}
@@ -257,6 +266,11 @@ Nossa Localização</a>
 <div id="playerMidiaPalavra"></div>
 </div>
 </article>
+<section id="acervo-palavra" class="acervo-palavra" aria-labelledby="titulo-acervo-palavra">
+<h3 id="titulo-acervo-palavra">🎬 Biblioteca de Mensagens Bíblicas</h3>
+<p>Assista ou ouça as reflexões publicadas pela igreja. Quando uma nova mensagem chegar, as anteriores continuarão disponíveis aqui.</p>
+<div id="listaAcervoPalavra" class="acervo-lista" aria-live="polite">Carregando mensagens...</div>
+</section>
 <div class="abertura-vida">
 <span class="tag">Mensagem permanente • Salmo 23</span>
 <h3>O Senhor cuida de nós</h3>
@@ -449,32 +463,92 @@ function linkSeguroMidia(tipo, endereco) {
     return /^[a-zA-Z0-9_-]{11}$/.test(id) ? "https://www.youtube-nocookie.com/embed/"+id : null;
   } catch (_) { return null; }
 }
-async function carregarMidiaPalavra() {
-  const area = document.getElementById("midiaPalavraPublica");
-  if (!area) return;
-  const {data,error} = await bancoIgreja.from("midias_palavra")
-    .select("titulo,autor,tipo,url").order("created_at",{ascending:false}).limit(1);
-  if (error || !data || !data.length) return;
-  const item = data[0];
+function criarReprodutorPalavra(item) {
   const url = linkSeguroMidia(item.tipo,item.url);
-  if (!url) return;
-  document.getElementById("tituloMidiaPalavra").textContent = "🎙️ Palavra em "+(item.tipo==="video"?"vídeo":"áudio")+": "+item.titulo;
-  document.getElementById("autorMidiaPalavra").textContent = "Mensagem compartilhada por: "+item.autor;
-  const player = document.getElementById("playerMidiaPalavra");
-  player.replaceChildren();
+  if (!url) return null;
   if (item.tipo === "video") {
-    const iframe = document.createElement("iframe");
-    iframe.src = url; iframe.title = "Vídeo de reflexão: "+item.titulo;
-    iframe.loading = "lazy"; iframe.referrerPolicy = "strict-origin-when-cross-origin";
-    iframe.allow = "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture";
-    iframe.allowFullscreen = true;
-    player.appendChild(iframe);
-  } else {
-    const audio = document.createElement("audio");
-    audio.controls = true;audio.preload = "none";audio.src=url;
-    player.appendChild(audio);
+    const iframe=document.createElement("iframe");
+    iframe.src=url;
+    iframe.title="Vídeo de reflexão: "+item.titulo;
+    iframe.loading="lazy";
+    iframe.referrerPolicy="strict-origin-when-cross-origin";
+    iframe.allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture";
+    iframe.allowFullscreen=true;
+    return iframe;
   }
-  area.hidden = false;
+  const audio=document.createElement("audio");
+  audio.controls=true;audio.preload="none";audio.src=url;
+  return audio;
+}
+async function carregarMidiaPalavra() {
+  const destaque=document.getElementById("midiaPalavraPublica");
+  const lista=document.getElementById("listaAcervoPalavra");
+  if (!destaque || !lista) return;
+  const {data,error}=await bancoIgreja.from("midias_palavra")
+    .select("titulo,autor,tipo,url,created_at")
+    .order("created_at",{ascending:false}).limit(100);
+  if (error) {
+    lista.textContent="A biblioteca ainda não está disponível. Confira a configuração no Supabase.";
+    return;
+  }
+  const registros=(data||[]).filter(item=>!!linkSeguroMidia(item.tipo,item.url));
+  lista.replaceChildren();
+  if (!registros.length) {
+    destaque.hidden=true;
+    lista.textContent="Em breve, novas mensagens em vídeo e áudio serão publicadas aqui.";
+    return;
+  }
+  const atual=registros[0];
+  document.getElementById("tituloMidiaPalavra").textContent="🎙️ Palavra em "+(atual.tipo==="video"?"vídeo":"áudio")+": "+atual.titulo;
+  document.getElementById("autorMidiaPalavra").textContent="Mensagem compartilhada por: "+atual.autor;
+  const playerDestaque=document.getElementById("playerMidiaPalavra");
+  playerDestaque.replaceChildren();
+  const reprodutor=criarReprodutorPalavra(atual);
+  if(reprodutor) playerDestaque.appendChild(reprodutor);
+  destaque.hidden=false;
+  registros.forEach((item,indice)=>{
+    const bloco=document.createElement("article");
+    bloco.className="acervo-item";
+    const titulo=document.createElement("h4");
+    titulo.textContent=(item.tipo==="video"?"🎬 ":"🎧 ")+item.titulo;
+    const nome=document.createElement("p");
+    nome.textContent="Mensagem de: "+item.autor;
+    const dataPublicacao=document.createElement("p");
+    const dataValida=item.created_at && !Number.isNaN(Date.parse(item.created_at));
+    dataPublicacao.textContent=dataValida
+      ? "Publicado em: "+new Date(item.created_at).toLocaleDateString("pt-BR",{timeZone:"America/Porto_Velho"})
+      : "";
+    const botao=document.createElement("button");
+    botao.type="button";
+    botao.textContent=indice===0?"▶ Ouvir ou assistir mensagem mais recente":"▶ Ouvir ou assistir";
+    botao.setAttribute("aria-expanded","false");
+    const localPlayer=document.createElement("div");
+    localPlayer.className="acervo-player";
+    localPlayer.hidden=true;
+    botao.onclick=()=>{
+      if (!localPlayer.hidden) {
+        localPlayer.replaceChildren();localPlayer.hidden=true;
+        botao.textContent="▶ Ouvir ou assistir";
+        botao.setAttribute("aria-expanded","false");
+        return;
+      }
+      for(const anterior of lista.querySelectorAll(".acervo-player")){
+        anterior.replaceChildren();anterior.hidden=true;
+      }
+      for(const b of lista.querySelectorAll("button")){
+        b.textContent="▶ Ouvir ou assistir";
+        b.setAttribute("aria-expanded","false");
+      }
+      const player=criarReprodutorPalavra(item);
+      if (!player) return;
+      localPlayer.appendChild(player);
+      localPlayer.hidden=false;
+      botao.textContent="⏹ Fechar reprodução";
+      botao.setAttribute("aria-expanded","true");
+    };
+    bloco.append(titulo,nome,dataPublicacao,botao,localPlayer);
+    lista.appendChild(bloco);
+  });
 }
 carregarMidiaPalavra().catch(()=>{});
 
