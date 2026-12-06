@@ -99,6 +99,13 @@ section{scroll-margin-top:20px}
 .audio-oracao small{color:#506e5a}
 .audio-oracao [hidden]{display:none!important}
 .palavra-vida{background:linear-gradient(140deg,#ffffff,#eaf6ee);border:1px solid #c6decf}
+.midia-palavra{margin:18px 0 4px;padding:16px;background:#f3faf5;border:1px solid #c9e1d1;border-radius:12px}
+.midia-palavra iframe{width:100%;max-width:720px;aspect-ratio:16/9;border:0;border-radius:10px;display:block}
+.midia-palavra audio{width:100%;max-width:600px;display:block}
+.midia-palavra[hidden]{display:none!important}
+#formMidiaPalavra{display:grid;gap:10px;max-width:650px;padding:14px;background:#f3faf5;border-radius:12px}
+#formMidiaPalavra input,#formMidiaPalavra select{padding:12px;border:1px solid #a6bfae;border-radius:9px;width:100%;font:inherit}
+#formMidiaPalavra button{background:#17643b;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:bold;cursor:pointer}
 .palavra-do-dia{border:2px solid #8fc4a2;border-radius:14px;padding:19px;background:#fff;margin:16px 0 22px;box-shadow:0 3px 14px #0000000a}
 .palavra-do-dia h3{font-size:1.35rem;color:#12643c;margin:10px 0}
 .palavra-do-dia p{margin:9px 0}
@@ -244,6 +251,11 @@ Nossa Localização</a>
 <p><strong>Para refletir:</strong> <span id="perguntaPalavraDia"></span></p>
 <p><strong>Oração sugerida:</strong> <span id="oracaoPalavraDia"></span></p>
 <small>Uma reflexão diferente a cada dia, em um ciclo de 14 mensagens. Novos conteúdos poderão ser acrescentados pela igreja.</small>
+<div id="midiaPalavraPublica" class="midia-palavra" hidden aria-live="polite">
+<h4 id="tituloMidiaPalavra"></h4>
+<p id="autorMidiaPalavra"></p>
+<div id="playerMidiaPalavra"></div>
+</div>
 </article>
 <div class="abertura-vida">
 <span class="tag">Mensagem permanente • Salmo 23</span>
@@ -416,6 +428,55 @@ const bancoIgreja = window.supabase.createClient(
   "sb_publishable_FbLe5W3EOHWobDMW9U-Izw_mPZBWPDd",
   { auth: { persistSession: false } }
 );
+
+// Exibição de gravações autorizadas na seção Palavra do Dia.
+function linkSeguroMidia(tipo, endereco) {
+  try {
+    const u = new URL(endereco);
+    if (u.protocol !== "https:") return null;
+    if (tipo === "audio") {
+      if (!/\\.(mp3|m4a|ogg|wav)(\\?.*)?$/i.test(u.pathname+u.search)) return null;
+      return u.href;
+    }
+    if (tipo !== "video") return null;
+    const host = u.hostname.toLowerCase();
+    let id = "";
+    if (host === "youtu.be" || host === "www.youtu.be") id = u.pathname.slice(1).split("/")[0];
+    if (host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com") {
+      if (u.pathname === "/watch") id = u.searchParams.get("v") || "";
+      if (u.pathname.startsWith("/shorts/") || u.pathname.startsWith("/embed/")) id = u.pathname.split("/")[2] || "";
+    }
+    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? "https://www.youtube-nocookie.com/embed/"+id : null;
+  } catch (_) { return null; }
+}
+async function carregarMidiaPalavra() {
+  const area = document.getElementById("midiaPalavraPublica");
+  if (!area) return;
+  const {data,error} = await bancoIgreja.from("midias_palavra")
+    .select("titulo,autor,tipo,url").order("created_at",{ascending:false}).limit(1);
+  if (error || !data || !data.length) return;
+  const item = data[0];
+  const url = linkSeguroMidia(item.tipo,item.url);
+  if (!url) return;
+  document.getElementById("tituloMidiaPalavra").textContent = "🎙️ Palavra em "+(item.tipo==="video"?"vídeo":"áudio")+": "+item.titulo;
+  document.getElementById("autorMidiaPalavra").textContent = "Mensagem compartilhada por: "+item.autor;
+  const player = document.getElementById("playerMidiaPalavra");
+  player.replaceChildren();
+  if (item.tipo === "video") {
+    const iframe = document.createElement("iframe");
+    iframe.src = url; iframe.title = "Vídeo de reflexão: "+item.titulo;
+    iframe.loading = "lazy"; iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    iframe.allow = "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture";
+    iframe.allowFullscreen = true;
+    player.appendChild(iframe);
+  } else {
+    const audio = document.createElement("audio");
+    audio.controls = true;audio.preload = "none";audio.src=url;
+    player.appendChild(audio);
+  }
+  area.hidden = false;
+}
+carregarMidiaPalavra().catch(()=>{});
 
 const formOracao = document.getElementById("formOracao");
 if (formOracao) {
@@ -671,6 +732,20 @@ if (painel) {
   <div id="areaAdmin" hidden>
     <h3>Pedidos de oração</h3>
     <div id="listaPedidos"></div>
+    <h3>🎬 Publicar vídeo ou áudio na Palavra do Dia</h3>
+    <p>Publique um vídeo do YouTube ou um áudio hospedado em link público HTTPS. Peça autorização à pessoa que participou da gravação antes de publicar.</p>
+    <form id="formMidiaPalavra">
+      <label for="tituloMidiaAdmin">Título da reflexão</label>
+      <input id="tituloMidiaAdmin" required maxlength="120" placeholder="Ex.: Uma palavra de fé">
+      <label for="autorMidiaAdmin">Quem apresenta a palavra?</label>
+      <input id="autorMidiaAdmin" required maxlength="100" placeholder="Ex.: Pastor ou irmão da igreja">
+      <label for="tipoMidiaAdmin">Tipo de gravação</label>
+      <select id="tipoMidiaAdmin"><option value="video">🎬 Vídeo do YouTube</option><option value="audio">🎧 Áudio público</option></select>
+      <label for="urlMidiaAdmin">Link HTTPS da gravação</label>
+      <input id="urlMidiaAdmin" required type="url" maxlength="1000" placeholder="https://...">
+      <button id="publicarMidiaAdmin" type="submit">Publicar gravação na Palavra do Dia</button>
+      <p id="statusMidiaAdmin" role="status"></p>
+    </form>
     <h3>💬 Mensagens particulares da Sala do Pastor</h3>
     <div id="listaMensagensPastor" aria-live="polite">Carregando...</div>
     <button id="sairAdmin">Sair</button>
@@ -706,6 +781,34 @@ if (painel) {
 
     login.hidden = true;
     area.hidden = false;
+    const formMidia = document.getElementById("formMidiaPalavra");
+    if (formMidia) {
+      formMidia.onsubmit = async evento => {
+        evento.preventDefault();
+        const statusMidia = document.getElementById("statusMidiaAdmin");
+        const btnMidia = document.getElementById("publicarMidiaAdmin");
+        const titulo = document.getElementById("tituloMidiaAdmin").value.trim();
+        const autor = document.getElementById("autorMidiaAdmin").value.trim();
+        const tipo = document.getElementById("tipoMidiaAdmin").value;
+        const urlOriginal = document.getElementById("urlMidiaAdmin").value.trim();
+        if (!titulo || !autor || titulo.length>120 || autor.length>100 || !linkSeguroMidia(tipo,urlOriginal)) {
+          statusMidia.textContent = "Confira os campos. Use vídeo do YouTube ou link direto HTTPS para arquivo de áudio (mp3, m4a, ogg ou wav).";
+          return;
+        }
+        btnMidia.disabled = true;
+        statusMidia.textContent = "Publicando gravação...";
+        const {error} = await bancoIgreja.from("midias_palavra")
+          .insert({titulo,autor,tipo,url:urlOriginal});
+        if (error) {
+          statusMidia.textContent = "Não foi possível publicar. Confirme a criação da tabela no Supabase. Código: "+(error.code||"desconhecido");
+        } else {
+          statusMidia.textContent = "✅ Gravação publicada! Abra Palavra do Dia para conferir.";
+          formMidia.reset();
+          carregarMidiaPalavra().catch(()=>{});
+        }
+        btnMidia.disabled = false;
+      };
+    }
     status.textContent = "Bem-vindo ao painel!";
 
     lista.textContent = "Carregando pedidos...";
