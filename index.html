@@ -99,6 +99,10 @@ section{scroll-margin-top:20px}
 .audio-oracao small{color:#506e5a}
 .audio-oracao [hidden]{display:none!important}
 .palavra-vida{background:linear-gradient(140deg,#ffffff,#eaf6ee);border:1px solid #c6decf}
+.palavra-do-dia{border:2px solid #8fc4a2;border-radius:14px;padding:19px;background:#fff;margin:16px 0 22px;box-shadow:0 3px 14px #0000000a}
+.palavra-do-dia h3{font-size:1.35rem;color:#12643c;margin:10px 0}
+.palavra-do-dia p{margin:9px 0}
+.palavra-do-dia .referencia{font-weight:bold;color:#17643b}
 .palavra-vida .abertura-vida{border-left:5px solid #17643b;background:white;padding:16px 18px;border-radius:10px;margin:16px 0}
 .palavra-vida .tema-vida{border:1px solid #c9e1d1;background:white;border-radius:12px;margin:12px 0;overflow:hidden}
 .palavra-vida .tema-vida summary{cursor:pointer;font-weight:bold;padding:15px;color:#17643b}
@@ -136,6 +140,7 @@ margin-top:20px;
 <div><a href="#palavra">Conheça nosso espaço da Palavra de Deus</a></div>
 </section>
 <nav class="destaques" aria-label="Acesso rápido">
+<a href="#palavra-do-dia">📖 Palavra do Dia</a>
 <a href="#oracao">🙏 Preciso de oração</a>
 <a href="#pastor">💬 Conversar com o pastor</a>
 <a href="#conhecer-jesus">✝️ Quero conhecer Jesus</a>
@@ -231,8 +236,17 @@ Nossa Localização</a>
 <section id="palavra-vida" class="palavra-vida" aria-labelledby="titulo-palavra-vida">
 <h2 id="titulo-palavra-vida">🌿 Uma Palavra para Sua Vida</h2>
 <p>Seja bem-vindo a este espaço de reflexão, esperança e ensino bíblico da Igreja Pentecostal Rebanho do Senhor Jesus Cristo, em Pimenta Bueno, Rondônia.</p>
+<article id="palavra-do-dia" class="palavra-do-dia" aria-labelledby="titulo-palavra-do-dia">
+<span class="tag">📖 Palavra do Dia • <time id="dataPalavraDia"></time></span>
+<h3 id="titulo-palavra-do-dia">Uma mensagem para seu dia</h3>
+<p id="leituraPalavraDia" class="referencia">Leitura bíblica</p>
+<p id="reflexaoPalavraDia">Uma reflexão bíblica para fortalecer a fé.</p>
+<p><strong>Para refletir:</strong> <span id="perguntaPalavraDia"></span></p>
+<p><strong>Oração sugerida:</strong> <span id="oracaoPalavraDia"></span></p>
+<small>Uma reflexão diferente a cada dia, em um ciclo de 14 mensagens. Novos conteúdos poderão ser acrescentados pela igreja.</small>
+</article>
 <div class="abertura-vida">
-<span class="tag">Mensagem de abertura • Salmo 23</span>
+<span class="tag">Mensagem permanente • Salmo 23</span>
 <h3>O Senhor cuida de nós</h3>
 <p><strong>Leitura bíblica:</strong> Salmo 23:1–6.</p>
 <p>Assim como o pastor acompanha e protege seu rebanho, o salmo nos convida a confiar no cuidado de Deus. Em dias alegres ou difíceis, podemos buscar sua orientação, descansar em sua presença e seguir com esperança.</p>
@@ -362,6 +376,41 @@ nº 1288, Bairro Liberdade.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+// Palavra do Dia: alternância automática conforme a data de Pimenta Bueno (RO).
+// Reflexões autorais resumidas; consulte a referência bíblica em sua Bíblia.
+const palavrasDoDia = [
+  {titulo:"O Senhor cuida de nós", leitura:"Salmo 23:1–6", reflexao:"O Salmo 23 apresenta Deus como pastor que guia, acolhe e sustenta. Mesmo em dias difíceis, podemos buscar sua direção e continuar caminhando com esperança.", pergunta:"Em que área da sua vida você precisa confiar mais na direção de Deus?", oracao:"Senhor, guia meus passos e ajuda-me a confiar no teu cuidado. Amém."},
+  {titulo:"A força da oração", leitura:"Mateus 6:5–13", reflexao:"Jesus ensina a orar com sinceridade, sem buscar aparência ou aplausos. A oração é oportunidade de agradecer, pedir orientação e lembrar das necessidades dos outros.", pergunta:"Por quem você pode orar hoje?", oracao:"Pai, ensina-me a falar contigo com sinceridade e a cuidar do meu próximo. Amém."},
+  {titulo:"Amor que se transforma em atitudes", leitura:"1 Coríntios 13:4–7", reflexao:"O amor cristão se expressa na paciência, na bondade e no respeito. Ele pode ser demonstrado em pequenos gestos que fazem diferença no dia de alguém.", pergunta:"Que atitude de bondade você pode praticar hoje?", oracao:"Senhor, ajuda-me a demonstrar amor nas minhas palavras e atitudes. Amém."},
+  {titulo:"Esperança para seguir em frente", leitura:"Romanos 15:13", reflexao:"A esperança nos encoraja a perseverar. Ao buscar a Deus, podemos encontrar coragem para dar o próximo passo e apoio para enfrentar nossas dificuldades.", pergunta:"Qual pequeno passo de esperança você pode dar hoje?", oracao:"Deus de esperança, fortalece meu coração e meus caminhos. Amém."},
+  {titulo:"Sabedoria para as escolhas", leitura:"Tiago 1:5", reflexao:"Diante de decisões, podemos reconhecer nossas dúvidas e buscar sabedoria em oração, ouvindo conselhos responsáveis e agindo com prudência.", pergunta:"Que decisão você precisa examinar com calma?", oracao:"Senhor, concede-me sabedoria, humildade e discernimento. Amém."},
+  {titulo:"A alegria de agradecer", leitura:"1 Tessalonicenses 5:16–18", reflexao:"A gratidão nos ajuda a perceber cuidados e oportunidades presentes até em dias trabalhosos. Agradecer não exige negar as dificuldades, mas reconhecer o bem que também existe.", pergunta:"Por quais três coisas você deseja agradecer hoje?", oracao:"Pai, abre meus olhos para reconhecer tuas bênçãos. Amém."},
+  {titulo:"Paz em meio às preocupações", leitura:"Filipenses 4:6–7", reflexao:"A Bíblia nos convida a apresentar nossas preocupações a Deus. Orar e buscar apoio podem nos ajudar a enfrentar as situações com mais serenidade e esperança.", pergunta:"Que preocupação você deseja apresentar a Deus?", oracao:"Senhor, acolhe minhas preocupações e dá-me serenidade. Amém."},
+  {titulo:"Família, respeito e bondade", leitura:"Colossenses 3:12–14", reflexao:"A convivência familiar pode crescer em paciência, escuta e compaixão. O respeito e o cuidado diário fortalecem os vínculos entre as pessoas.", pergunta:"Como você pode ouvir melhor alguém da sua família?", oracao:"Pai, ajuda nossa família a cultivar respeito e bondade. Amém."},
+  {titulo:"Deus renova nossas forças", leitura:"Isaías 40:28–31", reflexao:"Há momentos em que nos sentimos cansados. A passagem nos convida a colocar nossa esperança em Deus e a reconhecer a importância do descanso e do cuidado.", pergunta:"De que forma você pode renovar suas forças hoje?", oracao:"Senhor, renova minha esperança e dá-me descanso e direção. Amém."},
+  {titulo:"O valor de fazer o bem", leitura:"Gálatas 6:9–10", reflexao:"Fazer o bem exige perseverança. Um gesto de generosidade, uma palavra de incentivo ou uma ajuda prática pode ser uma bênção para alguém.", pergunta:"Quem pode ser alcançado por um gesto de bondade seu?", oracao:"Pai, dá-me disposição para servir com amor. Amém."},
+  {titulo:"Perdão e reconciliação", leitura:"Efésios 4:31–32", reflexao:"A bondade e o perdão são caminhos importantes para a paz. Reconciliação pode exigir tempo, responsabilidade e limites saudáveis, sempre com respeito à dignidade de cada pessoa.", pergunta:"Como você pode cultivar mais paz em suas relações?", oracao:"Senhor, ensina-me a agir com misericórdia e sabedoria. Amém."},
+  {titulo:"Luz para o caminho", leitura:"Salmo 119:105", reflexao:"A Palavra de Deus nos orienta a viver com justiça, fidelidade e amor. Ler as Escrituras com atenção pode ajudar nossas decisões e atitudes diárias.", pergunta:"Que ensinamento bíblico você deseja praticar hoje?", oracao:"Pai, ilumina meus passos e ensina-me a viver tua Palavra. Amém."},
+  {titulo:"A importância da fé", leitura:"Hebreus 11:1–6", reflexao:"A fé nos encoraja a confiar em Deus e a perseverar em bons caminhos, mesmo quando nem todas as respostas estão claras.", pergunta:"Onde você precisa exercitar a perseverança?", oracao:"Senhor, fortalece minha fé e minha disposição de fazer o bem. Amém."},
+  {titulo:"Servir com humildade", leitura:"Marcos 10:43–45", reflexao:"Jesus apresenta o serviço ao próximo como expressão de grandeza verdadeira. Podemos exercer liderança com humildade, responsabilidade e cuidado com quem necessita.", pergunta:"Como você pode servir alguém sem esperar recompensa?", oracao:"Jesus, ensina-me a servir com humildade e generosidade. Amém."}
+];
+const campoDia = document.getElementById("dataPalavraDia");
+if (campoDia) {
+  const partes = new Intl.DateTimeFormat("en-US",{
+    timeZone:"America/Porto_Velho",year:"numeric",month:"2-digit",day:"2-digit"
+  }).formatToParts(new Date());
+  const obter = tipo => partes.find(p=>p.type===tipo).value;
+  const ano=Number(obter("year")),mes=Number(obter("month")),dia=Number(obter("day"));
+  const indiceDia = Math.floor(Date.UTC(ano,mes-1,dia)/86400000);
+  const palavra = palavrasDoDia[((indiceDia%palavrasDoDia.length)+palavrasDoDia.length)%palavrasDoDia.length];
+  campoDia.textContent = String(dia).padStart(2,"0")+"/"+String(mes).padStart(2,"0")+"/"+ano;
+  document.getElementById("titulo-palavra-do-dia").textContent = palavra.titulo;
+  document.getElementById("leituraPalavraDia").textContent = "Leitura bíblica: "+palavra.leitura;
+  document.getElementById("reflexaoPalavraDia").textContent = palavra.reflexao;
+  document.getElementById("perguntaPalavraDia").textContent = palavra.pergunta;
+  document.getElementById("oracaoPalavraDia").textContent = palavra.oracao;
+}
+
 const bancoIgreja = window.supabase.createClient(
   "https://sirossycqjrhuykhrzjx.supabase.co",
   "sb_publishable_FbLe5W3EOHWobDMW9U-Izw_mPZBWPDd",
