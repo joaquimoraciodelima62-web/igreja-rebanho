@@ -269,6 +269,9 @@ Nossa Localização</a>
 <section id="acervo-palavra" class="acervo-palavra" aria-labelledby="titulo-acervo-palavra">
 <h3 id="titulo-acervo-palavra">🎬 Biblioteca de Mensagens Bíblicas</h3>
 <p>Assista ou ouça as reflexões publicadas pela igreja. Quando uma nova mensagem chegar, as anteriores continuarão disponíveis aqui.</p>
+<label for="buscarAcervoPalavra"><strong>🔎 Buscar mensagem por título ou nome do pregador</strong></label>
+<input id="buscarAcervoPalavra" type="search" maxlength="120" placeholder="Ex.: oração, família, pastor" style="width:100%;padding:12px;margin:8px 0 14px;border:1px solid #a6bfae;border-radius:9px;font:inherit">
+<p id="resultadoBuscaAcervo" role="status" aria-live="polite"></p>
 <div id="listaAcervoPalavra" class="acervo-lista" aria-live="polite">Carregando mensagens...</div>
 </section>
 <div class="abertura-vida">
@@ -506,9 +509,24 @@ async function carregarMidiaPalavra() {
   const reprodutor=criarReprodutorPalavra(atual);
   if(reprodutor) playerDestaque.appendChild(reprodutor);
   destaque.hidden=false;
+  const buscaAcervo=document.getElementById("buscarAcervoPalavra");
+  const statusBusca=document.getElementById("resultadoBuscaAcervo");
+  buscaAcervo.oninput=()=>{
+    const termo=buscaAcervo.value.trim().toLocaleLowerCase("pt-BR");
+    let visiveis=0;
+    for(const bloco of lista.querySelectorAll(".acervo-item")) {
+      const texto=bloco.dataset.busca || "";
+      bloco.hidden=!!termo && !texto.includes(termo);
+      if(!bloco.hidden) visiveis++;
+    }
+    statusBusca.textContent=termo
+      ? (visiveis ? visiveis+" mensagem(ns) encontrada(s)." : "Nenhuma mensagem encontrada. Tente outra palavra.")
+      : "";
+  };
   registros.forEach((item,indice)=>{
     const bloco=document.createElement("article");
     bloco.className="acervo-item";
+    bloco.dataset.busca=(item.titulo+" "+item.autor+" "+(item.tipo==="video"?"vídeo video":"áudio audio")).toLocaleLowerCase("pt-BR");
     const titulo=document.createElement("h4");
     titulo.textContent=(item.tipo==="video"?"🎬 ":"🎧 ")+item.titulo;
     const nome=document.createElement("p");
