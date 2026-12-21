@@ -272,6 +272,7 @@ Nossa Localização</a>
 <label for="buscarAcervoPalavra"><strong>🔎 Buscar mensagem por título ou nome do pregador</strong></label>
 <input id="buscarAcervoPalavra" type="search" maxlength="120" placeholder="Ex.: oração, família, pastor" style="width:100%;padding:12px;margin:8px 0 14px;border:1px solid #a6bfae;border-radius:9px;font:inherit">
 <p id="resultadoBuscaAcervo" role="status" aria-live="polite"></p>
+<div id="listaReflexoesPublicas" class="acervo-lista" aria-live="polite"></div>
 <div id="listaAcervoPalavra" class="acervo-lista" aria-live="polite">Carregando mensagens...</div>
 </section>
 <div class="abertura-vida">
@@ -570,6 +571,48 @@ async function carregarMidiaPalavra() {
 }
 carregarMidiaPalavra().catch(()=>{});
 
+// Reflexões editoriais publicadas pela conta pastoral autorizada.
+async function carregarReflexoes() {
+  const lista=document.getElementById("listaReflexoesPublicas");
+  if (!lista) return;
+  const {data,error}=await bancoIgreja.from("reflexoes_publicadas")
+    .select("titulo,autor,referencia,texto,oracao,video_url,audio_url,created_at")
+    .order("created_at",{ascending:false}).limit(100);
+  if (error) {
+    // O acervo de vídeos antigo continua funcionando mesmo antes da configuração desta tabela.
+    return;
+  }
+  lista.replaceChildren();
+  for (const item of data||[]) {
+    const bloco=document.createElement("article");bloco.className="acervo-item";
+    bloco.dataset.busca=[item.titulo,item.autor,item.referencia,item.texto].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR");
+    const h=document.createElement("h4");h.textContent="📖 "+item.titulo;
+    const autor=document.createElement("p");autor.textContent="Mensagem de: "+item.autor;
+    const biblia=document.createElement("p");biblia.textContent="Leitura bíblica: "+item.referencia;
+    bloco.append(h,autor,biblia);
+    if(item.texto) {
+      const p=document.createElement("p");p.textContent=item.texto;p.style.whiteSpace="pre-wrap";bloco.appendChild(p);
+    }
+    if(item.oracao) {
+      const p=document.createElement("p");p.textContent="🙏 Oração: "+item.oracao;p.style.whiteSpace="pre-wrap";bloco.appendChild(p);
+    }
+    if(item.video_url && linkSeguroMidia("video",item.video_url)){
+      const p=criarReprodutorPalavra({tipo:"video",url:item.video_url,titulo:item.titulo});
+      if(p){const area=document.createElement("div");area.className="acervo-player";area.appendChild(p);bloco.appendChild(area);}
+    }
+    if(item.audio_url && linkSeguroMidia("audio",item.audio_url)){
+      const p=criarReprodutorPalavra({tipo:"audio",url:item.audio_url,titulo:item.titulo});
+      if(p){const area=document.createElement("div");area.className="acervo-player";area.appendChild(p);bloco.appendChild(area);}
+    }
+    lista.appendChild(bloco);
+  }
+  const busca=document.getElementById("buscarAcervoPalavra");
+  const filtro=()=>{const termo=(busca.value||"").trim().toLocaleLowerCase("pt-BR");for(const bloco of lista.querySelectorAll(".acervo-item"))bloco.hidden=!!termo&&!bloco.dataset.busca.includes(termo);};
+  busca.addEventListener("input",filtro);
+  filtro();
+}
+carregarReflexoes().catch(()=>{});
+
 const formOracao = document.getElementById("formOracao");
 if (formOracao) {
   formOracao.addEventListener("submit", async (evento) => {
@@ -824,6 +867,29 @@ if (painel) {
   <div id="areaAdmin" hidden>
     <h3>Pedidos de oração</h3>
     <div id="listaPedidos"></div>
+    <h3>📖 Publicar Reflexão Bíblica — texto, vídeo ou áudio</h3>
+    <p>Escreva uma mensagem e, se desejar, acrescente um vídeo ou áudio. Também é possível publicar somente a gravação, desde que tenha título e referência bíblica.</p>
+    <form id="formReflexao" class="form-oracao">
+      <label for="tituloReflexao">Título da reflexão</label>
+      <input id="tituloReflexao" maxlength="120" required placeholder="Ex.: O Senhor é meu pastor">
+      <label for="autorReflexao">Quem compartilha a Palavra?</label>
+      <input id="autorReflexao" maxlength="100" required placeholder="Pastor ou irmão autorizado">
+      <label for="bibliaReflexao">Referência bíblica</label>
+      <input id="bibliaReflexao" maxlength="100" required placeholder="Ex.: Salmo 23:1–6">
+      <label for="textoReflexao">Reflexão escrita (opcional)</label>
+      <textarea id="textoReflexao" maxlength="5000" placeholder="Escreva aqui a reflexão para quem deseja ler..."></textarea>
+      <label for="oracaoReflexao">Oração final (opcional)</label>
+      <textarea id="oracaoReflexao" maxlength="1500" placeholder="Escreva uma oração, se desejar..."></textarea>
+      <label for="videoReflexao">Vídeo do YouTube (opcional)</label>
+      <input id="videoReflexao" type="url" maxlength="1000" placeholder="https://www.youtube.com/watch?v=...">
+      <label for="audioUrlReflexao">Link de áudio MP3/M4A/OGG/WAV (opcional)</label>
+      <input id="audioUrlReflexao" type="url" maxlength="1000" placeholder="https://.../gravacao.mp3">
+      <label for="audioArquivoReflexao">Ou selecione um áudio gravado no celular/computador (opcional, até 15 MB)</label>
+      <input id="audioArquivoReflexao" type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/wav,audio/webm,.mp3,.m4a,.ogg,.wav,.webm">
+      <small>Você pode publicar texto, vídeo, áudio ou combinar os formatos. Ao enviar arquivo, a gravação ficará pública para os visitantes. Publique somente com autorização de quem gravou.</small>
+      <button type="submit" id="publicarReflexao">📖 Publicar reflexão na biblioteca</button>
+      <p id="statusReflexao" role="status"></p>
+    </form>
     <h3>🎬 Publicar vídeo ou áudio na Palavra do Dia</h3>
     <p>Publique um vídeo do YouTube ou um áudio hospedado em link público HTTPS. Peça autorização à pessoa que participou da gravação antes de publicar.</p>
     <form id="formMidiaPalavra">
@@ -873,6 +939,55 @@ if (painel) {
 
     login.hidden = true;
     area.hidden = false;
+    const formReflexao=document.getElementById("formReflexao");
+    if(formReflexao) {
+      formReflexao.onsubmit=async evento=>{
+        evento.preventDefault();
+        const get=id=>document.getElementById(id).value.trim();
+        const titulo=get("tituloReflexao"),autor=get("autorReflexao"),referencia=get("bibliaReflexao"),
+          texto=get("textoReflexao"),oracao=get("oracaoReflexao"),
+          video_url=get("videoReflexao"),audioLink=get("audioUrlReflexao");
+        const arquivo=document.getElementById("audioArquivoReflexao").files[0];
+        const status=document.getElementById("statusReflexao"),btn=document.getElementById("publicarReflexao");
+        if (!titulo || !autor || !referencia || (!texto && !video_url && !audioLink && !arquivo)) {
+          status.textContent="Preencha título, autor e referência bíblica, com pelo menos texto, vídeo ou áudio.";return;
+        }
+        if((video_url&&!linkSeguroMidia("video",video_url))||(audioLink&&!linkSeguroMidia("audio",audioLink))){
+          status.textContent="Confira os links. O vídeo deve ser do YouTube; o áudio deve ter link HTTPS direto para MP3, M4A, OGG ou WAV.";return;
+        }
+        const tipos={"audio/mpeg":"mp3","audio/mp4":"m4a","audio/x-m4a":"m4a","audio/ogg":"ogg","audio/wav":"wav","audio/x-wav":"wav","audio/webm":"webm"};
+        const ext=arquivo?(tipos[arquivo.type]||""):"";
+        if(arquivo && (!ext||arquivo.size>15*1024*1024)){
+          status.textContent="Selecione um áudio MP3, M4A, OGG, WAV ou WEBM de até 15 MB.";return;
+        }
+        if(arquivo && audioLink){status.textContent="Escolha um link de áudio OU um arquivo para enviar, não os dois.";return;}
+        btn.disabled=true;status.textContent="Preparando publicação...";
+        let audio_url=audioLink||null;
+        if(arquivo){
+          const nomeArquivo=crypto.randomUUID()+"."+ext;
+          status.textContent="Enviando o áudio...";
+          const {error:erroArquivo}=await bancoIgreja.storage.from("audios-palavra-publicos")
+            .upload(nomeArquivo,arquivo,{contentType:arquivo.type,upsert:false});
+          if(erroArquivo){
+            status.textContent="Não foi possível enviar áudio. Confira a configuração do armazenamento no Supabase.";btn.disabled=false;return;
+          }
+          audio_url=bancoIgreja.storage.from("audios-palavra-publicos").getPublicUrl(nomeArquivo).data.publicUrl;
+        }
+        status.textContent="Salvando reflexão...";
+        const {error}=await bancoIgreja.from("reflexoes_publicadas").insert({
+          titulo,autor,referencia,texto:texto||null,oracao:oracao||null,
+          video_url:video_url||null,audio_url
+        });
+        if(error){
+          status.textContent="Não foi possível publicar. Confira a configuração da tabela no Supabase. Código: "+(error.code||"desconhecido");
+        } else {
+          status.textContent="✅ Reflexão publicada! Abra a Biblioteca de Mensagens Bíblicas.";
+          formReflexao.reset();
+          carregarReflexoes().catch(()=>{});
+        }
+        btn.disabled=false;
+      };
+    }
     const formMidia = document.getElementById("formMidiaPalavra");
     if (formMidia) {
       formMidia.onsubmit = async evento => {
