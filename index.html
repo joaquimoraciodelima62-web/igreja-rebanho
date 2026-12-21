@@ -453,7 +453,7 @@ function linkSeguroMidia(tipo, endereco) {
     const u = new URL(endereco);
     if (u.protocol !== "https:") return null;
     if (tipo === "audio") {
-      if (!/\\.(mp3|m4a|ogg|wav)(\\?.*)?$/i.test(u.pathname+u.search)) return null;
+      if (!/\\.(mp3|m4a|ogg|wav|webm)(\\?.*)?$/i.test(u.pathname+u.search)) return null;
       return u.href;
     }
     if (tipo !== "video") return null;
