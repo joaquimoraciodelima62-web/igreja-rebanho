@@ -117,6 +117,9 @@ section{scroll-margin-top:20px}
 .gravacao-reflexao button:disabled{opacity:.55}
 .gravacao-reflexao video,.gravacao-reflexao audio{width:100%;max-width:600px;margin-top:10px}
 .gravacao-reflexao [hidden]{display:none!important}
+.camera-preview{display:block;width:100%;max-width:600px;aspect-ratio:4/3;object-fit:cover;background:#152a20;border:3px solid #23764d;border-radius:12px;margin:12px 0;transform:scaleX(-1)}
+.camera-preview-wrap[hidden]{display:none!important}
+.camera-preview-wrap p{font-size:13px;margin:4px 0;color:#28593e}
 #formMidiaPalavra{display:grid;gap:10px;max-width:650px;padding:14px;background:#f3faf5;border-radius:12px}
 #formMidiaPalavra input,#formMidiaPalavra select{padding:12px;border:1px solid #a6bfae;border-radius:9px;width:100%;font:inherit}
 #formMidiaPalavra button{background:#17643b;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:bold;cursor:pointer}
@@ -951,11 +954,17 @@ if (painel) {
 <p class="help">Autorize a câmera e/ou microfone. Confira a gravação antes da publicação. Áudio até 60 segundos; vídeo até 45 segundos.</p>
 <div class="audio-acoes">
 <button type="button" id="gravarAudioReflexao">🎙️ Gravar áudio agora</button>
-<button type="button" id="gravarVideoReflexao">🎥 Gravar vídeo agora</button>
+<button type="button" id="ligarCameraReflexao">👁️ Ver câmera antes</button>
+<button type="button" id="gravarVideoReflexao">🎥 Começar gravação de vídeo</button>
+<button type="button" id="desligarCameraReflexao">✖ Fechar câmera</button>
 <button type="button" id="pararMidiaReflexao" disabled>⏹ Parar gravação</button>
 <button type="button" id="refazerMidiaReflexao" disabled>↻ Descartar e regravar</button>
 </div>
 <p role="status" id="statusGravarReflexao"></p>
+<div class="camera-preview-wrap" id="cameraAreaReflexao" hidden>
+<video id="cameraReflexao" class="camera-preview" autoplay playsinline muted></video>
+<p>Prévia ao vivo: ajuste a posição e olhe para a lente da câmera. A imagem aparece espelhada somente nesta prévia.</p>
+</div>
 <div id="previaMidiaReflexao" hidden></div>
 </div>
 <label for="audioArquivoReflexao">Ou selecione um áudio gravado no celular/computador (opcional, até 15 MB)</label>
@@ -988,12 +997,18 @@ if (painel) {
         <strong>Gravar testemunho diretamente aqui</strong>
         <div class="audio-acoes">
           <button type="button" id="gravarAudioTestemunho">🎙️ Gravar áudio</button>
-          <button type="button" id="gravarVideoTestemunho">🎥 Gravar vídeo</button>
+          <button type="button" id="ligarCameraTestemunho">👁️ Ver câmera antes</button>
+<button type="button" id="gravarVideoTestemunho">🎥 Começar gravação de vídeo</button>
+<button type="button" id="desligarCameraTestemunho">✖ Fechar câmera</button>
           <button type="button" id="pararTestemunho" disabled>⏹ Parar</button>
           <button type="button" id="descartarTestemunho" disabled>↻ Regravar</button>
         </div>
         <p id="statusGravacaoTestemunho" role="status"></p>
-        <div id="previaTestemunho" hidden></div>
+        <div class="camera-preview-wrap" id="cameraAreaTestemunho" hidden>
+<video id="cameraTestemunho" class="camera-preview" autoplay playsinline muted></video>
+<p>Prévia ao vivo: centralize o rosto e olhe para a lente. O espelhamento é apenas da prévia.</p>
+</div>
+<div id="previaTestemunho" hidden></div>
       </div>
       <label for="arquivoTestemunho">Ou escolher um áudio/vídeo já gravado</label>
       <input id="arquivoTestemunho" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.ogg,.wav,.webm,.mp4">
@@ -1042,9 +1057,32 @@ if (painel) {
     const statusGravar=byId("statusGravarReflexao");
     const btnAudio=byId("gravarAudioReflexao"),btnVideo=byId("gravarVideoReflexao"),
       btnParar=byId("pararMidiaReflexao"),btnRefazer=byId("refazerMidiaReflexao");
-    function stopStreamRef(){
+    function fecharCameraRef(){
       if(streamRef)streamRef.getTracks().forEach(t=>t.stop());
-      streamRef=null;if(timerRef)clearTimeout(timerRef);timerRef=null;
+      streamRef=null;
+      byId("cameraReflexao").srcObject=null;
+      byId("cameraAreaReflexao").hidden=true;
+    }
+    async function ligarCameraRef(){
+      if(recorderRef?.state==="recording")return;
+      try{
+        fecharCameraRef();
+        streamRef=await navigator.mediaDevices.getUserMedia({
+          audio:true,video:{facingMode:"user",width:{ideal:640},height:{ideal:480}}
+        });
+        byId("cameraReflexao").srcObject=streamRef;
+        byId("cameraAreaReflexao").hidden=false;
+        byId("cameraReflexao").play().catch(()=>{});
+        statusGravar.textContent="✅ Câmera ligada! Confira seu enquadramento e depois clique em Começar gravação de vídeo.";
+      }catch(e){fecharCameraRef();statusGravar.textContent="Não foi possível ligar a câmera. Verifique as permissões."}
+    }
+    byId("ligarCameraReflexao").onclick=ligarCameraRef;
+    byId("desligarCameraReflexao").onclick=()=>{
+      if(recorderRef?.state==="recording"){statusGravar.textContent="Pare a gravação antes de fechar a câmera.";return}
+      fecharCameraRef();statusGravar.textContent="Câmera desligada.";
+    };
+    function stopStreamRef(){
+      fecharCameraRef();if(timerRef)clearTimeout(timerRef);timerRef=null;
       btnAudio.disabled=false;btnVideo.disabled=false;btnParar.disabled=true;
     }
     function discardRef(){
@@ -1061,8 +1099,10 @@ if (painel) {
       if(recorderRef?.state==="recording")return;
       discardRef();
       try{
-        streamRef=await navigator.mediaDevices.getUserMedia(kind==="video"
-          ?{audio:true,video:{facingMode:"user",width:{ideal:640},height:{ideal:480}}}:{audio:true});
+        if(kind==="audio")fecharCameraRef();
+        if(kind==="video"&&!streamRef)await ligarCameraRef();
+        else if(kind==="audio")streamRef=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(!streamRef)return;
         const options=kind==="video"
           ?["video/webm;codecs=vp8,opus","video/webm","video/mp4"]
           :["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"];
@@ -1107,9 +1147,32 @@ if (painel) {
     let recTest=null,streamTest=null,timerTest=null,midiaTest=null,previewTest=null;
     const tEl=id=>document.getElementById(id);
     const tStatus=tEl("statusGravacaoTestemunho"),tParar=tEl("pararTestemunho");
+    function fecharCameraTest(){
+      if(streamTest)streamTest.getTracks().forEach(t=>t.stop());
+      streamTest=null;
+      tEl("cameraTestemunho").srcObject=null;
+      tEl("cameraAreaTestemunho").hidden=true;
+    }
+    async function ligarCameraTest(){
+      if(recTest?.state==="recording")return;
+      try{
+        fecharCameraTest();
+        streamTest=await navigator.mediaDevices.getUserMedia({
+          audio:true,video:{facingMode:"user",width:{ideal:640},height:{ideal:480}}
+        });
+        tEl("cameraTestemunho").srcObject=streamTest;
+        tEl("cameraAreaTestemunho").hidden=false;
+        tEl("cameraTestemunho").play().catch(()=>{});
+        tStatus.textContent="✅ Câmera ligada! Ajuste seu rosto na imagem e clique em Começar gravação de vídeo.";
+      }catch(e){fecharCameraTest();tStatus.textContent="Não foi possível ligar a câmera. Confira as permissões."}
+    }
+    tEl("ligarCameraTestemunho").onclick=ligarCameraTest;
+    tEl("desligarCameraTestemunho").onclick=()=>{
+      if(recTest?.state==="recording"){tStatus.textContent="Pare a gravação antes de fechar a câmera.";return}
+      fecharCameraTest();tStatus.textContent="Câmera desligada.";
+    };
     function limparTestStream(){
-      if(streamTest)streamTest.getTracks().forEach(track=>track.stop());
-      streamTest=null;if(timerTest)clearTimeout(timerTest);timerTest=null;
+      fecharCameraTest();if(timerTest)clearTimeout(timerTest);timerTest=null;
       tEl("gravarAudioTestemunho").disabled=false;tEl("gravarVideoTestemunho").disabled=false;tParar.disabled=true;
     }
     function descartarTest(){
@@ -1125,8 +1188,10 @@ if (painel) {
       if(recTest?.state==="recording")return;
       descartarTest();
       try{
-        streamTest=await navigator.mediaDevices.getUserMedia(tipo==="video"?
-          {audio:true,video:{facingMode:"user",width:{ideal:640},height:{ideal:480}}}:{audio:true});
+        if(tipo==="audio")fecharCameraTest();
+        if(tipo==="video"&&!streamTest)await ligarCameraTest();
+        else if(tipo==="audio")streamTest=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(!streamTest)return;
         const tipos=tipo==="video"?["video/webm;codecs=vp8,opus","video/webm","video/mp4"]:
           ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"];
         const mime=tipos.find(x=>MediaRecorder.isTypeSupported(x));
