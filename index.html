@@ -587,7 +587,7 @@ async function carregarReflexoes() {
   const lista=document.getElementById("listaReflexoesPublicas");
   if (!lista) return;
   const {data,error}=await bancoIgreja.from("reflexoes_publicadas")
-    .select("titulo,autor,referencia,texto,oracao,video_url,audio_url,created_at")
+    .select("id,titulo,autor,referencia,texto,oracao,video_url,audio_url,created_at")
     .order("created_at",{ascending:false}).limit(100);
   if (error) {
     // O acervo de vídeos antigo continua funcionando mesmo antes da configuração desta tabela.
@@ -596,6 +596,7 @@ async function carregarReflexoes() {
   lista.replaceChildren();
   for (const item of data||[]) {
     const bloco=document.createElement("article");bloco.className="acervo-item";
+    if(item.id)bloco.id="reflexao-"+item.id;
     bloco.dataset.busca=[item.titulo,item.autor,item.referencia,item.texto].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR");
     const h=document.createElement("h4");h.textContent="📖 "+item.titulo;
     const autor=document.createElement("p");autor.textContent="Mensagem de: "+item.autor;
@@ -615,7 +616,25 @@ async function carregarReflexoes() {
       const p=criarReprodutorPalavra({tipo:"audio",url:item.audio_url,titulo:item.titulo});
       if(p){const area=document.createElement("div");area.className="acervo-player";area.appendChild(p);bloco.appendChild(area);}
     }
+    if(item.id){
+      const compartilhar=document.createElement("button");
+      compartilhar.type="button";
+      compartilhar.className="compartilhar-reflexao";
+      compartilhar.textContent="📲 Compartilhar no WhatsApp";
+      compartilhar.setAttribute("aria-label","Compartilhar a reflexão "+item.titulo+" pelo WhatsApp");
+      compartilhar.addEventListener("click",()=>{
+        const url=new URL(window.location.pathname,window.location.origin);
+        url.hash="reflexao-"+item.id;
+        const texto="📖 "+item.titulo+"\n"+item.referencia+"\nMensagem da Igreja Pentecostal Rebanho do Senhor Jesus Cristo.\nLeia ou ouça aqui: "+url.href;
+        window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank","noopener,noreferrer");
+      });
+      bloco.appendChild(compartilhar);
+    }
     lista.appendChild(bloco);
+  }
+  if(window.location.hash.startsWith("#reflexao-")){
+    const alvo=document.getElementById(window.location.hash.slice(1));
+    if(alvo)setTimeout(()=>alvo.scrollIntoView({block:"start",behavior:"smooth"}),150);
   }
   const busca=document.getElementById("buscarAcervoPalavra");
   const filtro=()=>{const termo=(busca.value||"").trim().toLocaleLowerCase("pt-BR");for(const bloco of lista.querySelectorAll(".acervo-item"))bloco.hidden=!!termo&&!bloco.dataset.busca.includes(termo);};
