@@ -381,7 +381,8 @@ Nossa Localização</a>
 <section id="testemunhos">
 <h2>❤️ Testemunhos</h2>
 <p>Espaço para compartilhar as bênçãos e maravilhas de Deus.</p>
-<p>Em breve, visitantes poderão enviar testemunhos para análise antes de qualquer publicação, respeitando a privacidade de cada pessoa.</p>
+<p>Testemunhos publicados com autorização da pessoa e aprovação pastoral. Compartilhe com respeito e fé.</p>
+<div id="listaTestemunhosPublicos" aria-live="polite"><p>Carregando testemunhos...</p></div>
 </section>
 
 <section id="fotos">
@@ -642,6 +643,37 @@ async function carregarReflexoes() {
   filtro();
 }
 carregarReflexoes().catch(()=>{});
+async function carregarTestemunhos(){
+  const lista=document.getElementById("listaTestemunhosPublicos");if(!lista)return;
+  const {data,error}=await bancoIgreja.from("testemunhos_publicados")
+    .select("nome,titulo,texto,tipo,midia_url,created_at")
+    .order("created_at",{ascending:false}).limit(40);
+  lista.replaceChildren();
+  if(error){lista.textContent="Os testemunhos estarão disponíveis após a configuração desta seção.";return}
+  if(!data?.length){lista.textContent="Em breve, testemunhos de fé e gratidão.";return}
+  for(const item of data){
+    const artigo=document.createElement("article");artigo.className="acervo-item";
+    const h=document.createElement("h3");h.textContent=item.titulo;
+    const nome=document.createElement("p");nome.textContent="Testemunho de: "+item.nome;
+    artigo.append(h,nome);
+    if(item.texto){const p=document.createElement("p");p.textContent=item.texto;p.style.whiteSpace="pre-wrap";artigo.append(p)}
+    if(item.midia_url){
+      try{
+        const u=new URL(item.midia_url);
+        if(u.protocol==="https:"&&u.hostname==="sirossycqjrhuykhrzjx.supabase.co"&&
+          u.pathname.startsWith("/storage/v1/object/public/testemunhos-publicos/")){
+          const el=document.createElement(item.tipo==="video"?"video":"audio");
+          el.controls=true;el.preload="metadata";el.src=u.href;
+          el.style.maxWidth="100%";el.style.width="100%";if(item.tipo==="video")el.playsInline=true;
+          artigo.append(el);
+        }
+      }catch(_){}
+    }
+    lista.append(artigo);
+  }
+}
+carregarTestemunhos().catch(()=>{});
+
 
 const formOracao = document.getElementById("formOracao");
 if (formOracao) {
@@ -946,6 +978,30 @@ if (painel) {
       <button id="publicarMidiaAdmin" type="submit">Publicar gravação na Palavra do Dia</button>
       <p id="statusMidiaAdmin" role="status"></p>
     </form>
+    <h3>❤️ Publicar Testemunho — áudio ou vídeo</h3>
+    <p>O pastor pode gravar o membro pessoalmente, conferir o resultado e publicar somente com sua autorização. A gravação não é enviada antes de clicar em publicar.</p>
+    <form id="formTestemunho" class="form-oracao">
+      <label for="nomeTestemunho">Nome da pessoa</label><input id="nomeTestemunho" required maxlength="100" placeholder="Nome do irmão ou irmã">
+      <label for="tituloTestemunho">Título do testemunho</label><input id="tituloTestemunho" required maxlength="120" placeholder="Ex.: Gratidão pelas bênçãos">
+      <label for="textoTestemunho">Resumo escrito (opcional)</label><textarea id="textoTestemunho" maxlength="2000" placeholder="Conte brevemente o testemunho..."></textarea>
+      <div class="gravacao-reflexao">
+        <strong>Gravar testemunho diretamente aqui</strong>
+        <div class="audio-acoes">
+          <button type="button" id="gravarAudioTestemunho">🎙️ Gravar áudio</button>
+          <button type="button" id="gravarVideoTestemunho">🎥 Gravar vídeo</button>
+          <button type="button" id="pararTestemunho" disabled>⏹ Parar</button>
+          <button type="button" id="descartarTestemunho" disabled>↻ Regravar</button>
+        </div>
+        <p id="statusGravacaoTestemunho" role="status"></p>
+        <div id="previaTestemunho" hidden></div>
+      </div>
+      <label for="arquivoTestemunho">Ou escolher um áudio/vídeo já gravado</label>
+      <input id="arquivoTestemunho" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.ogg,.wav,.webm,.mp4">
+      <label><input id="consentimentoTestemunho" type="checkbox" required> Confirmo que a pessoa autorizou expressamente a gravação e a publicação pública deste testemunho.</label>
+      <small>Se houver menores de idade, obtenha também autorização do responsável. Evite expor dados particulares ou a imagem de terceiros sem permissão. Áudio até 15 MB; vídeo até 30 MB.</small>
+      <button type="submit" id="publicarTestemunho">❤️ Aprovar e publicar testemunho</button>
+      <p id="statusPublicarTestemunho" role="status"></p>
+    </form>
     <h3>💬 Mensagens particulares da Sala do Pastor</h3>
     <div id="listaMensagensPastor" aria-live="polite">Carregando...</div>
     <button id="sairAdmin">Sair</button>
@@ -1046,6 +1102,103 @@ if (painel) {
     btnVideo.onclick=()=>recordDirectRef("video");
     btnParar.onclick=()=>{if(recorderRef?.state==="recording")recorderRef.stop()};
     btnRefazer.onclick=()=>{discardRef();statusGravar.textContent="Gravação descartada. Você pode regravar."};
+
+    // Testemunhos: gravação local, revisão e publicação somente pelo administrador.
+    let recTest=null,streamTest=null,timerTest=null,midiaTest=null,previewTest=null;
+    const tEl=id=>document.getElementById(id);
+    const tStatus=tEl("statusGravacaoTestemunho"),tParar=tEl("pararTestemunho");
+    function limparTestStream(){
+      if(streamTest)streamTest.getTracks().forEach(track=>track.stop());
+      streamTest=null;if(timerTest)clearTimeout(timerTest);timerTest=null;
+      tEl("gravarAudioTestemunho").disabled=false;tEl("gravarVideoTestemunho").disabled=false;tParar.disabled=true;
+    }
+    function descartarTest(){
+      midiaTest=null;
+      tEl("previaTestemunho").replaceChildren();tEl("previaTestemunho").hidden=true;
+      if(previewTest)URL.revokeObjectURL(previewTest);
+      previewTest=null;tEl("descartarTestemunho").disabled=true;
+    }
+    async function gravarTest(tipo){
+      if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia){
+        tStatus.textContent="Gravação direta indisponível neste navegador. Escolha um arquivo gravado.";return;
+      }
+      if(recTest?.state==="recording")return;
+      descartarTest();
+      try{
+        streamTest=await navigator.mediaDevices.getUserMedia(tipo==="video"?
+          {audio:true,video:{facingMode:"user",width:{ideal:640},height:{ideal:480}}}:{audio:true});
+        const tipos=tipo==="video"?["video/webm;codecs=vp8,opus","video/webm","video/mp4"]:
+          ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"];
+        const mime=tipos.find(x=>MediaRecorder.isTypeSupported(x));
+        recTest=new MediaRecorder(streamTest,mime?{mimeType:mime,
+          ...(tipo==="video"?{videoBitsPerSecond:650000,audioBitsPerSecond:64000}:{audioBitsPerSecond:64000})}:{});
+        const chunks=[];
+        recTest.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+        recTest.onstop=()=>{
+          const blob=new Blob(chunks,{type:recTest.mimeType||chunks[0]?.type||""});
+          limparTestStream();
+          if(!blob.size){tStatus.textContent="Gravação vazia. Tente novamente.";return}
+          if(blob.size>(tipo==="video"?30:15)*1024*1024){
+            tStatus.textContent="Gravação grande demais. Grave uma mensagem mais curta.";return}
+          const ext=blob.type.includes("mp4")?(tipo==="video"?"mp4":"m4a"):blob.type.includes("ogg")?"ogg":"webm";
+          midiaTest={blob,tipo,ext};
+          previewTest=URL.createObjectURL(blob);
+          const player=document.createElement(tipo==="video"?"video":"audio");player.src=previewTest;player.controls=true;
+          if(tipo==="video")player.playsInline=true;
+          tEl("previaTestemunho").replaceChildren(player);tEl("previaTestemunho").hidden=false;
+          tEl("descartarTestemunho").disabled=false;
+          tStatus.textContent="✅ Gravação pronta. Confira antes de publicar.";
+        };
+        recTest.onerror=()=>{limparTestStream();tStatus.textContent="A gravação falhou."};
+        recTest.start(1000);tEl("gravarAudioTestemunho").disabled=true;tEl("gravarVideoTestemunho").disabled=true;tParar.disabled=false;
+        tStatus.textContent="🔴 Gravando testemunho...";timerTest=setTimeout(()=>{
+          if(recTest?.state==="recording")recTest.stop()
+        },tipo==="video"?45000:60000);
+      }catch(_){limparTestStream();tStatus.textContent="Autorize o microfone e, para vídeo, a câmera."}
+    }
+    tEl("gravarAudioTestemunho").onclick=()=>gravarTest("audio");
+    tEl("gravarVideoTestemunho").onclick=()=>gravarTest("video");
+    tParar.onclick=()=>{if(recTest?.state==="recording")recTest.stop()};
+    tEl("descartarTestemunho").onclick=()=>{descartarTest();tStatus.textContent="Gravação descartada."};
+    tEl("formTestemunho").onsubmit=async e=>{
+      e.preventDefault();
+      const nome=tEl("nomeTestemunho").value.trim(),titulo=tEl("tituloTestemunho").value.trim(),
+        texto=tEl("textoTestemunho").value.trim();
+      const status=tEl("statusPublicarTestemunho"),botao=tEl("publicarTestemunho");
+      if(recTest?.state==="recording"){status.textContent="Pare a gravação primeiro.";return}
+      if(!tEl("consentimentoTestemunho").checked){status.textContent="Confirme a autorização da pessoa.";return}
+      const escolhido=tEl("arquivoTestemunho").files[0];
+      if(escolhido&&midiaTest){status.textContent="Escolha o arquivo ou a gravação feita aqui, não os dois.";return}
+      let blob,tipo,ext;
+      if(midiaTest){({blob,tipo,ext}=midiaTest)}
+      else if(escolhido){
+        blob=escolhido;
+        tipo=escolhido.type.startsWith("video/")?"video":"audio";
+        ext=escolhido.name.split(".").pop().toLowerCase();
+        if(!["mp3","m4a","ogg","wav","webm","mp4"].includes(ext)||
+          !((tipo==="video"&&["webm","mp4"].includes(ext))||(tipo==="audio"&&["mp3","m4a","ogg","wav","webm"].includes(ext)))){
+          status.textContent="Selecione um áudio MP3/M4A/OGG/WAV/WEBM ou vídeo MP4/WEBM.";return}
+      }
+      if(!blob){status.textContent="Grave ou selecione um áudio ou vídeo para o testemunho.";return}
+      if(blob.size>(tipo==="video"?30:15)*1024*1024){status.textContent="Arquivo acima do limite permitido.";return}
+      if(!nome||!titulo){status.textContent="Preencha o nome e o título.";return}
+      botao.disabled=true;
+      try{
+        const arquivo=crypto.randomUUID()+"."+ext;
+        status.textContent="Enviando testemunho...";
+        const {error:eUpload}=await bancoIgreja.storage.from("testemunhos-publicos")
+          .upload(arquivo,blob,{contentType:blob.type,upsert:false});
+        if(eUpload)throw Error("Armazenamento: "+(eUpload.message||"não configurado"));
+        const url=bancoIgreja.storage.from("testemunhos-publicos").getPublicUrl(arquivo).data.publicUrl;
+        const {error:eBanco}=await bancoIgreja.from("testemunhos_publicados").insert({
+          nome,titulo,texto:texto||null,tipo,midia_url:url
+        });
+        if(eBanco)throw Error("Tabela: "+eBanco.message);
+        status.textContent="✅ Testemunho publicado e disponível na página!";
+        tEl("formTestemunho").reset();descartarTest();carregarTestemunhos().catch(()=>{});
+      }catch(erro){status.textContent="Não foi possível publicar. "+erro.message}
+      finally{botao.disabled=false}
+    };
     const formReflexao=document.getElementById("formReflexao");
     if(formReflexao) {
       formReflexao.onsubmit=async evento=>{
