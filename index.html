@@ -149,6 +149,12 @@ margin-top:20px;
 .galeria-cartao .galeria-legenda{padding:12px}
 .galeria-cartao .galeria-legenda strong{display:block;color:#125c34}
 .galeria-cartao .galeria-legenda p{margin:6px 0 0}
+.galeria-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.galeria-filtros label{font-weight:bold}
+.galeria-filtros select{min-width:170px;max-width:100%;padding:9px;border:1px solid #b3d5be;border-radius:8px;background:white}
+.galeria-compartilhar{border-radius:9px;background:#e3f5e8;color:#125b32;padding:8px 10px;display:inline-block;font-weight:bold;margin-top:8px;text-decoration:none}
+.galeria-admin-item{padding:12px;margin:10px 0;border:1px solid #cce0d1;border-radius:10px}
+.galeria-admin-item button{background:#9e2c2c}
 #previaFotoGaleria{display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:10px}
 #previaFotoGaleria[hidden]{display:none}
 </style>
@@ -400,6 +406,17 @@ Nossa Localização</a>
 <section id="fotos">
 <h2>📷 Galeria de Fotos da Igreja</h2>
 <p>Momentos especiais de nossos cultos, congressos, encontros e eventos. Fotos publicadas com autorização da equipe pastoral.</p>
+<div class="galeria-filtros"><label for="filtroGaleria">Ver fotos de:</label>
+<select id="filtroGaleria">
+<option value="Todas">Todas as fotos</option>
+<option value="Cultos">Cultos</option>
+<option value="Batismos">Batismos</option>
+<option value="Congressos">Congressos</option>
+<option value="Círculo de Oração">Círculo de Oração</option>
+<option value="Jovens">Jovens</option>
+<option value="Outros">Outros eventos</option>
+<option value="Sem categoria">Fotos anteriores</option>
+</select></div>
 <p id="statusGaleriaPublica" role="status" aria-live="polite">Carregando fotos...</p><button type="button" id="atualizarGaleriaPublica" class="secondary">🔄 Atualizar fotos</button><div id="galeriaFotosPublicas" class="galeria-grade" aria-live="polite"></div>
 </section>
 
@@ -688,49 +705,84 @@ async function carregarTestemunhos(){
 carregarTestemunhos().catch(()=>{});
 
 // Fotos públicas: apenas registros cadastrados e aprovados pelo pastor.
+async function obterFotosGaleria(){
+  const campos="id,titulo,descricao,imagem_url,created_at,categoria";
+  const consulta=await bancoIgreja.from("fotos_galeria_igreja")
+    .select(campos).order("created_at",{ascending:false}).limit(60);
+  // Até executar o SQL de migração, manter as fotos antigas visíveis.
+  if(consulta.error?.code==="42703"||consulta.error?.code==="PGRST204"){
+    const anterior=await bancoIgreja.from("fotos_galeria_igreja")
+      .select("id,titulo,descricao,imagem_url,created_at")
+      .order("created_at",{ascending:false}).limit(60);
+    return {data:(anterior.data||[]).map(x=>({...x,categoria:"Sem categoria"})),error:anterior.error};
+  }
+  return consulta;
+}
+function urlFotoConfiavel(endereco){
+  try{
+    const u=new URL(endereco);
+    return u.protocol==="https:"&&u.hostname==="sirossycqjrhuykhrzjx.supabase.co"&&
+      u.pathname.startsWith("/storage/v1/object/public/fotos-igreja-publicas/")?u.href:null;
+  }catch(_){return null}
+}
+let fotosAtuaisGaleria=[];
 async function carregarGaleriaFotos(){
   const grade=document.getElementById("galeriaFotosPublicas");
   const status=document.getElementById("statusGaleriaPublica");
   if(!grade)return;
   status.textContent="Consultando fotografias...";
-  const {data,error}=await bancoIgreja.from("fotos_galeria_igreja")
-    .select("titulo,descricao,imagem_url,created_at")
-    .order("created_at",{ascending:false}).limit(60);
+  const {data,error}=await obterFotosGaleria();
   grade.replaceChildren();
   if(error){
     status.textContent="Não foi possível consultar as fotos. Código: "+(error.code||"desconhecido")+
       ". Confira a permissão de leitura da tabela no Supabase.";
     return;
   }
-  if(!data?.length){
-    status.textContent="Nenhuma foto encontrada na tabela pública. Se você recebeu a confirmação de publicação, confira se está no mesmo projeto Supabase.";
-    return;
-  }
+  fotosAtuaisGaleria=data||[];
+  desenharGaleriaFotos();
+}
+function desenharGaleriaFotos(){
+  const grade=document.getElementById("galeriaFotosPublicas");
+  const status=document.getElementById("statusGaleriaPublica");
+  const filtro=document.getElementById("filtroGaleria").value;
+  grade.replaceChildren();
+  const fotos=fotosAtuaisGaleria.filter(item=>filtro==="Todas"||
+    (item.categoria||"Sem categoria")===filtro);
   let exibidas=0;
-  for(const item of data){
-    let url;
-    try{
-      url=new URL(item.imagem_url);
-      if(url.protocol!=="https:"||url.hostname!=="sirossycqjrhuykhrzjx.supabase.co"||
-        !url.pathname.startsWith("/storage/v1/object/public/fotos-igreja-publicas/"))continue;
-    }catch(_){continue}
+  for(const item of fotos){
+    const url=urlFotoConfiavel(item.imagem_url);if(!url)continue;
     const card=document.createElement("article");card.className="galeria-cartao";
-    const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+    const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";
     link.setAttribute("aria-label","Abrir foto: "+item.titulo);
-    const img=document.createElement("img");img.src=url.href;img.alt=item.titulo;
+    const img=document.createElement("img");img.src=url;img.alt=item.titulo;
     img.loading="lazy";img.decoding="async";
-    img.onerror=()=>{img.alt="Não foi possível abrir a imagem de "+item.titulo;img.style.height="60px";
-      img.style.objectFit="contain";status.textContent="A foto foi encontrada, mas a imagem não abriu. Confira se o bucket fotos-igreja-publicas está público no Supabase."};
+    img.onerror=()=>{
+      img.alt="Não foi possível abrir a imagem de "+item.titulo;
+      img.style.height="60px";img.style.objectFit="contain";
+      status.textContent="Uma foto foi encontrada, mas o arquivo não abriu. Confira o armazenamento no Supabase.";
+    };
     link.append(img);
     const legenda=document.createElement("div");legenda.className="galeria-legenda";
     const h=document.createElement("strong");h.textContent=item.titulo;legenda.append(h);
+    const categoria=document.createElement("small");
+    categoria.textContent="📁 "+(item.categoria||"Sem categoria");
+    legenda.append(categoria);
     if(item.descricao){const p=document.createElement("p");p.textContent=item.descricao;legenda.append(p)}
+    const compartilhar=document.createElement("a");
+    compartilhar.className="galeria-compartilhar";
+    compartilhar.target="_blank";compartilhar.rel="noopener noreferrer";
+    const texto="📷 "+item.titulo+" — "+(item.categoria||"Galeria da Igreja")+
+      "\nIgreja Pentecostal Rebanho do Senhor Jesus Cristo\nVeja a foto: "+url;
+    compartilhar.href="https://wa.me/?text="+encodeURIComponent(texto);
+    compartilhar.textContent="📲 Compartilhar no WhatsApp";
+    legenda.append(compartilhar);
     card.append(link,legenda);grade.append(card);exibidas++;
   }
   status.textContent=exibidas
-    ? exibidas+" foto(s) encontrada(s) na galeria."
-    : "Há "+data.length+" registro(s), mas os endereços das imagens não correspondem ao armazenamento configurado. Confira os links no Supabase.";
+    ?exibidas+" foto(s) exibida(s)"+(filtro==="Todas"?"":" em "+filtro)+"."
+    :fotosAtuaisGaleria.length?"Nenhuma foto encontrada nesta categoria. Selecione Todas as fotos.":"Ainda não há fotos publicadas na galeria.";
 }
+document.getElementById("filtroGaleria").addEventListener("change",desenharGaleriaFotos);
 carregarGaleriaFotos().catch(()=>{document.getElementById("statusGaleriaPublica").textContent="Falha inesperada ao consultar as fotos. Atualize a página e tente novamente.";});
 document.getElementById("atualizarGaleriaPublica").onclick=()=>carregarGaleriaFotos().catch(()=>{document.getElementById("statusGaleriaPublica").textContent="Não foi possível atualizar a galeria.";});
 
@@ -1077,11 +1129,25 @@ if (painel) {
     <p>Veja as fotos já publicadas na área pública da igreja, sem precisar publicar outra vez.</p>
     <button type="button" id="verFotosNoPainel">👁️ Ver fotos publicadas</button>
     <p id="avisoFotosPainel" role="status"></p>
+    <h3>🗂️ Administrar fotos publicadas</h3>
+    <p>Somente o pastor pode excluir uma foto. Confira a fotografia antes de confirmar a exclusão.</p>
+    <button type="button" id="atualizarFotosAdmin">🔄 Ver fotos para administrar</button>
+    <p id="statusFotosAdmin" role="status"></p>
+    <div id="listaFotosAdmin"></div>
     <h3>📷 Publicar foto na Galeria da Igreja</h3>
     <p>Escolha uma foto do celular ou computador. Confira a imagem e a legenda antes de publicar.</p>
     <form id="formGaleriaFotos" class="form-oracao">
       <label for="tituloFotoGaleria">Título da foto</label>
       <input id="tituloFotoGaleria" required maxlength="120" placeholder="Ex.: Culto da Família">
+      <label for="categoriaFotoGaleria">Categoria do evento</label>
+      <select id="categoriaFotoGaleria" required>
+        <option value="Cultos">Cultos</option>
+        <option value="Batismos">Batismos</option>
+        <option value="Congressos">Congressos</option>
+        <option value="Círculo de Oração">Círculo de Oração</option>
+        <option value="Jovens">Jovens</option>
+        <option value="Outros">Outros eventos</option>
+      </select>
       <label for="descricaoFotoGaleria">Legenda (opcional)</label>
       <textarea id="descricaoFotoGaleria" maxlength="500" placeholder="Ex.: Um momento de fé e comunhão na igreja."></textarea>
       <label for="arquivoFotoGaleria">Escolha uma foto (JPG, PNG ou WEBP, até 8 MB)</label>
@@ -1348,6 +1414,54 @@ if (painel) {
         aviso.textContent="Galeria aberta! Veja a mensagem de consulta e as fotos publicadas.";
       }catch(_){aviso.textContent="Não foi possível atualizar a galeria. Veja a seção pública para mais informações."}
     };
+    // Exclusão feita apenas no painel autenticado. Políticas RLS no Supabase
+    // continuam sendo a proteção efetiva, mesmo se alguém alterar o navegador.
+    const listaFotosAdmin=document.getElementById("listaFotosAdmin");
+    const statusFotosAdmin=document.getElementById("statusFotosAdmin");
+    async function carregarFotosAdmin(){
+      statusFotosAdmin.textContent="Buscando fotografias...";
+      const {data,error}=await obterFotosGaleria();
+      listaFotosAdmin.replaceChildren();
+      if(error){statusFotosAdmin.textContent="Falha ao listar fotos: "+(error.code||error.message);return}
+      if(!data?.length){statusFotosAdmin.textContent="Não há fotografias na galeria.";return}
+      statusFotosAdmin.textContent=data.length+" foto(s) cadastrada(s).";
+      for(const foto of data){
+        const row=document.createElement("div");row.className="galeria-admin-item";
+        const title=document.createElement("strong");
+        title.textContent=foto.titulo+" — "+(foto.categoria||"Sem categoria");
+        row.append(title);
+        const url=urlFotoConfiavel(foto.imagem_url);
+        if(url){
+          const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";
+          link.textContent=" 👁️ Abrir foto ";row.append(link);
+        }
+        const apagar=document.createElement("button");apagar.type="button";
+        apagar.textContent="🗑️ Excluir foto";apagar.disabled=!foto.id;
+        apagar.onclick=async()=>{
+          if(!window.confirm("Deseja realmente excluir a foto '"+foto.titulo+"' da galeria? Esta ação não pode ser desfeita."))return;
+          apagar.disabled=true;statusFotosAdmin.textContent="Excluindo foto...";
+          const {data:excluidos,error:erroRemover}=await bancoIgreja.from("fotos_galeria_igreja")
+            .delete().eq("id",foto.id).select("id");
+          if(erroRemover||!excluidos?.length){
+            statusFotosAdmin.textContent="Exclusão não autorizada. Execute o SQL das permissões no Supabase.";
+            apagar.disabled=false;return;
+          }
+          // Só remover arquivos pertencentes a este bucket, sem tocar em mídias antigas.
+          if(url){
+            const prefixo="/storage/v1/object/public/fotos-igreja-publicas/";
+            const arquivo=new URL(url).pathname.split(prefixo)[1];
+            if(arquivo&&!arquivo.includes("/")){
+              const {error:erroStorage}=await bancoIgreja.storage.from("fotos-igreja-publicas").remove([arquivo]);
+              if(erroStorage)statusFotosAdmin.textContent="Foto retirada da galeria; o arquivo original ainda precisa ser removido no Storage.";
+            }
+          }
+          await carregarGaleriaFotos();
+          await carregarFotosAdmin();
+        };
+        row.append(apagar);listaFotosAdmin.append(row);
+      }
+    }
+    document.getElementById("atualizarFotosAdmin").onclick=carregarFotosAdmin;
     // Fotos: prévia local e envio exclusivo pela conta autorizada.
     const formularioGaleria=document.getElementById("formGaleriaFotos");
     const arquivoGaleria=document.getElementById("arquivoFotoGaleria");
@@ -1371,6 +1485,7 @@ if (painel) {
       const foto=arquivoGaleria.files[0];
       const titulo=document.getElementById("tituloFotoGaleria").value.trim();
       const descricao=document.getElementById("descricaoFotoGaleria").value.trim();
+      const categoria=document.getElementById("categoriaFotoGaleria").value;
       if(!titulo||!foto||!document.getElementById("autorizacaoFotoGaleria").checked){
         statusGaleria.textContent="Preencha o título, escolha a foto e confirme a autorização.";return;
       }
@@ -1390,12 +1505,13 @@ if (painel) {
         const url=bancoIgreja.storage.from("fotos-igreja-publicas").getPublicUrl(nomeArquivo).data.publicUrl;
         statusGaleria.textContent="Publicando na galeria...";
         const {error:erroBanco}=await bancoIgreja.from("fotos_galeria_igreja")
-          .insert({titulo,descricao:descricao||null,imagem_url:url});
+          .insert({titulo,descricao:descricao||null,imagem_url:url,categoria});
         if(erroBanco)throw new Error("Cadastro da foto: "+erroBanco.message);
         statusGaleria.textContent="✅ Foto publicada! Confira a Galeria de Fotos da Igreja.";
         formularioGaleria.reset();previaGaleria.hidden=true;previaGaleria.removeAttribute("src");
         if(urlPreviaGaleria)URL.revokeObjectURL(urlPreviaGaleria);urlPreviaGaleria=null;
         carregarGaleriaFotos().catch(()=>{});
+        carregarFotosAdmin().catch(()=>{});
       }catch(e){statusGaleria.textContent="Não foi possível publicar. "+e.message}
       finally{btn.disabled=false}
     };
