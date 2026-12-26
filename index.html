@@ -1073,6 +1073,10 @@ if (painel) {
       <button type="submit" id="publicarTestemunho">❤️ Aprovar e publicar testemunho</button>
       <p id="statusPublicarTestemunho" role="status"></p>
     </form>
+    <h3>📷 Galeria de Fotos — visualizar</h3>
+    <p>Veja as fotos já publicadas na área pública da igreja, sem precisar publicar outra vez.</p>
+    <button type="button" id="verFotosNoPainel">👁️ Ver fotos publicadas</button>
+    <p id="avisoFotosPainel" role="status"></p>
     <h3>📷 Publicar foto na Galeria da Igreja</h3>
     <p>Escolha uma foto do celular ou computador. Confira a imagem e a legenda antes de publicar.</p>
     <form id="formGaleriaFotos" class="form-oracao">
@@ -1333,6 +1337,16 @@ if (painel) {
         tEl("formTestemunho").reset();descartarTest();carregarTestemunhos().catch(()=>{});
       }catch(erro){status.textContent="Não foi possível publicar. "+erro.message}
       finally{botao.disabled=false}
+    };
+    document.getElementById("verFotosNoPainel").onclick=async()=>{
+      const aviso=document.getElementById("avisoFotosPainel");
+      aviso.textContent="Abrindo a galeria de fotos...";
+      try{
+        await carregarGaleriaFotos();
+        document.getElementById("fotos").scrollIntoView({behavior:"smooth",block:"start"});
+        history.replaceState(null,"","#fotos");
+        aviso.textContent="Galeria aberta! Veja a mensagem de consulta e as fotos publicadas.";
+      }catch(_){aviso.textContent="Não foi possível atualizar a galeria. Veja a seção pública para mais informações."}
     };
     // Fotos: prévia local e envio exclusivo pela conta autorizada.
     const formularioGaleria=document.getElementById("formGaleriaFotos");
