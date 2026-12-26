@@ -142,6 +142,15 @@ text-align:center;
 padding:25px;
 margin-top:20px;
 }
+.galeria-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-top:16px}
+.galeria-cartao{border:1px solid #d8e8dc;border-radius:12px;overflow:hidden;background:#f8fcf8}
+.galeria-cartao a{display:block}
+.galeria-cartao img{display:block;width:100%;height:210px;object-fit:cover;background:#e8f4ec}
+.galeria-cartao .galeria-legenda{padding:12px}
+.galeria-cartao .galeria-legenda strong{display:block;color:#125c34}
+.galeria-cartao .galeria-legenda p{margin:6px 0 0}
+#previaFotoGaleria{display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:10px}
+#previaFotoGaleria[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -389,8 +398,9 @@ Nossa Localização</a>
 </section>
 
 <section id="fotos">
-<h2>📷 Galeria de Fotos</h2>
-<p>Em breve, fotos dos cultos, congressos e eventos da igreja.</p>
+<h2>📷 Galeria de Fotos da Igreja</h2>
+<p>Momentos especiais de nossos cultos, congressos, encontros e eventos. Fotos publicadas com autorização da equipe pastoral.</p>
+<div id="galeriaFotosPublicas" class="galeria-grade" aria-live="polite"><p>Carregando fotos...</p></div>
 </section>
 
 <section id="videos">
@@ -677,6 +687,42 @@ async function carregarTestemunhos(){
 }
 carregarTestemunhos().catch(()=>{});
 
+// Fotos públicas: apenas registros cadastrados e aprovados pelo pastor.
+async function carregarGaleriaFotos(){
+  const grade=document.getElementById("galeriaFotosPublicas");
+  if(!grade)return;
+  const {data,error}=await bancoIgreja.from("fotos_galeria_igreja")
+    .select("titulo,descricao,imagem_url,created_at")
+    .order("created_at",{ascending:false}).limit(60);
+  grade.replaceChildren();
+  if(error){
+    const msg=document.createElement("p");
+    msg.textContent="A galeria estará disponível após concluirmos a configuração no Supabase.";
+    grade.append(msg);return;
+  }
+  if(!data?.length){
+    const msg=document.createElement("p");msg.textContent="Em breve, fotos de nossos cultos e eventos.";
+    grade.append(msg);return;
+  }
+  for(const item of data){
+    let url;
+    try{
+      url=new URL(item.imagem_url);
+      if(url.protocol!=="https:"||url.hostname!=="sirossycqjrhuykhrzjx.supabase.co"||
+        !url.pathname.startsWith("/storage/v1/object/public/fotos-igreja-publicas/"))continue;
+    }catch(_){continue}
+    const card=document.createElement("article");card.className="galeria-cartao";
+    const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+    link.setAttribute("aria-label","Abrir foto: "+item.titulo);
+    const img=document.createElement("img");img.src=url.href;img.alt=item.titulo;
+    img.loading="lazy";img.decoding="async";link.append(img);
+    const legenda=document.createElement("div");legenda.className="galeria-legenda";
+    const h=document.createElement("strong");h.textContent=item.titulo;legenda.append(h);
+    if(item.descricao){const p=document.createElement("p");p.textContent=item.descricao;legenda.append(p)}
+    card.append(link,legenda);grade.append(card);
+  }
+}
+carregarGaleriaFotos().catch(()=>{});
 
 const formOracao = document.getElementById("formOracao");
 if (formOracao) {
@@ -1017,6 +1063,20 @@ if (painel) {
       <button type="submit" id="publicarTestemunho">❤️ Aprovar e publicar testemunho</button>
       <p id="statusPublicarTestemunho" role="status"></p>
     </form>
+    <h3>📷 Publicar foto na Galeria da Igreja</h3>
+    <p>Escolha uma foto do celular ou computador. Confira a imagem e a legenda antes de publicar.</p>
+    <form id="formGaleriaFotos" class="form-oracao">
+      <label for="tituloFotoGaleria">Título da foto</label>
+      <input id="tituloFotoGaleria" required maxlength="120" placeholder="Ex.: Culto da Família">
+      <label for="descricaoFotoGaleria">Legenda (opcional)</label>
+      <textarea id="descricaoFotoGaleria" maxlength="500" placeholder="Ex.: Um momento de fé e comunhão na igreja."></textarea>
+      <label for="arquivoFotoGaleria">Escolha uma foto (JPG, PNG ou WEBP, até 8 MB)</label>
+      <input id="arquivoFotoGaleria" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
+      <img id="previaFotoGaleria" hidden alt="Prévia da fotografia selecionada">
+      <label><input type="checkbox" id="autorizacaoFotoGaleria" required> Confirmo que tenho autorização para publicar esta fotografia, incluindo das pessoas que aparecem nela.</label>
+      <button type="submit" id="publicarFotoGaleria">📷 Publicar foto na galeria</button>
+      <p id="statusFotoGaleria" role="status" aria-live="polite"></p>
+    </form>
     <h3>💬 Mensagens particulares da Sala do Pastor</h3>
     <div id="listaMensagensPastor" aria-live="polite">Carregando...</div>
     <button id="sairAdmin">Sair</button>
@@ -1263,6 +1323,57 @@ if (painel) {
         tEl("formTestemunho").reset();descartarTest();carregarTestemunhos().catch(()=>{});
       }catch(erro){status.textContent="Não foi possível publicar. "+erro.message}
       finally{botao.disabled=false}
+    };
+    // Fotos: prévia local e envio exclusivo pela conta autorizada.
+    const formularioGaleria=document.getElementById("formGaleriaFotos");
+    const arquivoGaleria=document.getElementById("arquivoFotoGaleria");
+    const previaGaleria=document.getElementById("previaFotoGaleria");
+    const statusGaleria=document.getElementById("statusFotoGaleria");
+    let urlPreviaGaleria=null;
+    arquivoGaleria.onchange=()=>{
+      if(urlPreviaGaleria)URL.revokeObjectURL(urlPreviaGaleria);
+      previaGaleria.hidden=true;previaGaleria.removeAttribute("src");
+      const arquivo=arquivoGaleria.files[0];
+      if(!arquivo)return;
+      if(!["image/jpeg","image/png","image/webp"].includes(arquivo.type)||arquivo.size>8*1024*1024){
+        statusGaleria.textContent="Escolha uma foto JPG, PNG ou WEBP de até 8 MB.";return;
+      }
+      statusGaleria.textContent="Confira a fotografia antes de publicar.";
+      urlPreviaGaleria=URL.createObjectURL(arquivo);
+      previaGaleria.src=urlPreviaGaleria;previaGaleria.hidden=false;
+    };
+    formularioGaleria.onsubmit=async evento=>{
+      evento.preventDefault();
+      const foto=arquivoGaleria.files[0];
+      const titulo=document.getElementById("tituloFotoGaleria").value.trim();
+      const descricao=document.getElementById("descricaoFotoGaleria").value.trim();
+      if(!titulo||!foto||!document.getElementById("autorizacaoFotoGaleria").checked){
+        statusGaleria.textContent="Preencha o título, escolha a foto e confirme a autorização.";return;
+      }
+      const extensoes={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+      const ext=extensoes[foto.type];
+      if(!ext||foto.size>8*1024*1024||foto.size===0){
+        statusGaleria.textContent="Selecione uma imagem JPG, PNG ou WEBP de até 8 MB.";return;
+      }
+      const btn=document.getElementById("publicarFotoGaleria");btn.disabled=true;
+      let nomeArquivo=null;
+      try{
+        nomeArquivo=crypto.randomUUID()+"."+ext;
+        statusGaleria.textContent="Enviando fotografia...";
+        const {error:erroEnvio}=await bancoIgreja.storage.from("fotos-igreja-publicas")
+          .upload(nomeArquivo,foto,{contentType:foto.type,upsert:false});
+        if(erroEnvio)throw new Error("Envio da imagem: "+erroEnvio.message);
+        const url=bancoIgreja.storage.from("fotos-igreja-publicas").getPublicUrl(nomeArquivo).data.publicUrl;
+        statusGaleria.textContent="Publicando na galeria...";
+        const {error:erroBanco}=await bancoIgreja.from("fotos_galeria_igreja")
+          .insert({titulo,descricao:descricao||null,imagem_url:url});
+        if(erroBanco)throw new Error("Cadastro da foto: "+erroBanco.message);
+        statusGaleria.textContent="✅ Foto publicada! Confira a Galeria de Fotos da Igreja.";
+        formularioGaleria.reset();previaGaleria.hidden=true;previaGaleria.removeAttribute("src");
+        if(urlPreviaGaleria)URL.revokeObjectURL(urlPreviaGaleria);urlPreviaGaleria=null;
+        carregarGaleriaFotos().catch(()=>{});
+      }catch(e){statusGaleria.textContent="Não foi possível publicar. "+e.message}
+      finally{btn.disabled=false}
     };
     const formReflexao=document.getElementById("formReflexao");
     if(formReflexao) {
