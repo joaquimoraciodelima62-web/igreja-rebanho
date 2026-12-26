@@ -400,7 +400,7 @@ Nossa Localização</a>
 <section id="fotos">
 <h2>📷 Galeria de Fotos da Igreja</h2>
 <p>Momentos especiais de nossos cultos, congressos, encontros e eventos. Fotos publicadas com autorização da equipe pastoral.</p>
-<div id="galeriaFotosPublicas" class="galeria-grade" aria-live="polite"><p>Carregando fotos...</p></div>
+<p id="statusGaleriaPublica" role="status" aria-live="polite">Carregando fotos...</p><button type="button" id="atualizarGaleriaPublica" class="secondary">🔄 Atualizar fotos</button><div id="galeriaFotosPublicas" class="galeria-grade" aria-live="polite"></div>
 </section>
 
 <section id="videos">
@@ -690,20 +690,23 @@ carregarTestemunhos().catch(()=>{});
 // Fotos públicas: apenas registros cadastrados e aprovados pelo pastor.
 async function carregarGaleriaFotos(){
   const grade=document.getElementById("galeriaFotosPublicas");
+  const status=document.getElementById("statusGaleriaPublica");
   if(!grade)return;
+  status.textContent="Consultando fotografias...";
   const {data,error}=await bancoIgreja.from("fotos_galeria_igreja")
     .select("titulo,descricao,imagem_url,created_at")
     .order("created_at",{ascending:false}).limit(60);
   grade.replaceChildren();
   if(error){
-    const msg=document.createElement("p");
-    msg.textContent="A galeria estará disponível após concluirmos a configuração no Supabase.";
-    grade.append(msg);return;
+    status.textContent="Não foi possível consultar as fotos. Código: "+(error.code||"desconhecido")+
+      ". Confira a permissão de leitura da tabela no Supabase.";
+    return;
   }
   if(!data?.length){
-    const msg=document.createElement("p");msg.textContent="Em breve, fotos de nossos cultos e eventos.";
-    grade.append(msg);return;
+    status.textContent="Nenhuma foto encontrada na tabela pública. Se você recebeu a confirmação de publicação, confira se está no mesmo projeto Supabase.";
+    return;
   }
+  let exibidas=0;
   for(const item of data){
     let url;
     try{
@@ -715,14 +718,21 @@ async function carregarGaleriaFotos(){
     const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
     link.setAttribute("aria-label","Abrir foto: "+item.titulo);
     const img=document.createElement("img");img.src=url.href;img.alt=item.titulo;
-    img.loading="lazy";img.decoding="async";link.append(img);
+    img.loading="lazy";img.decoding="async";
+    img.onerror=()=>{img.alt="Não foi possível abrir a imagem de "+item.titulo;img.style.height="60px";
+      img.style.objectFit="contain";status.textContent="A foto foi encontrada, mas a imagem não abriu. Confira se o bucket fotos-igreja-publicas está público no Supabase."};
+    link.append(img);
     const legenda=document.createElement("div");legenda.className="galeria-legenda";
     const h=document.createElement("strong");h.textContent=item.titulo;legenda.append(h);
     if(item.descricao){const p=document.createElement("p");p.textContent=item.descricao;legenda.append(p)}
-    card.append(link,legenda);grade.append(card);
+    card.append(link,legenda);grade.append(card);exibidas++;
   }
+  status.textContent=exibidas
+    ? exibidas+" foto(s) encontrada(s) na galeria."
+    : "Há "+data.length+" registro(s), mas os endereços das imagens não correspondem ao armazenamento configurado. Confira os links no Supabase.";
 }
-carregarGaleriaFotos().catch(()=>{});
+carregarGaleriaFotos().catch(()=>{document.getElementById("statusGaleriaPublica").textContent="Falha inesperada ao consultar as fotos. Atualize a página e tente novamente.";});
+document.getElementById("atualizarGaleriaPublica").onclick=()=>carregarGaleriaFotos().catch(()=>{document.getElementById("statusGaleriaPublica").textContent="Não foi possível atualizar a galeria.";});
 
 const formOracao = document.getElementById("formOracao");
 if (formOracao) {
