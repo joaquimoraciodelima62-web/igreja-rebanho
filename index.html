@@ -400,9 +400,12 @@ Nossa Localização</a>
 
 <section id="agenda">
 <h2>📅 Agenda de Cultos</h2>
-<p>Quarta-feira: 19h30</p>
-<p>Domingo: 19h30</p>
-<p>Venha adorar a Deus conosco!</p>
+<p>Confira os próximos cultos e compartilhe um convite com sua família e amigos.</p>
+<p><strong>Local da sede:</strong> Avenida Teotônio Maurício Wanderley, nº 1288, Bairro Liberdade, Pimenta Bueno — Rondônia.</p>
+<p id="statusAgenda" role="status" aria-live="polite">Carregando programação...</p>
+<button type="button" id="atualizarAgenda" class="secondary">🔄 Atualizar programação</button>
+<div id="listaAgenda" aria-live="polite"></div>
+<p><small>Programação sujeita a alterações. Se não aparecerem eventos cadastrados, consulte a liderança da igreja.</small></p>
 </section>
 
 <section id="testemunhos">
@@ -734,6 +737,60 @@ function urlFotoConfiavel(endereco){
       u.pathname.startsWith("/storage/v1/object/public/fotos-igreja-publicas/")?u.href:null;
   }catch(_){return null}
 }
+
+function formatarDataAgenda(valor){
+  const [ano,mes,dia]=String(valor||"").split("-").map(Number);
+  if(!ano||!mes||!dia)return valor||"";
+  return new Intl.DateTimeFormat("pt-BR",{weekday:"long",day:"2-digit",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(ano,mes-1,dia)));
+}
+function textoConviteAgenda(item){
+  const partes=["⛪ CONVITE ESPECIAL","Igreja Pentecostal Rebanho do Senhor Jesus Cristo",
+    "📅 "+item.titulo+(item.tema?" — "+item.tema:""),
+    "🗓 "+formatarDataAgenda(item.data_culto),
+    "🕢 "+String(item.horario||"").slice(0,5)];
+  if(item.pregador)partes.push("📖 Pregador: "+item.pregador);
+  if(item.dirigente)partes.push("🎤 Dirigente: "+item.dirigente);
+  partes.push("📍 "+item.endereco);
+  if(item.detalhes)partes.push(item.detalhes);
+  partes.push("Você e sua família são nossos convidados!","https://joaquimoraciodelima62-web.github.io/igreja-rebanho/#agenda");
+  return partes.join("\n");
+}
+async function obterEventosAgenda(){
+  return bancoIgreja.from("agenda_cultos_igreja")
+    .select("id,titulo,tema,data_culto,horario,pregador,dirigente,endereco,detalhes")
+    .order("data_culto",{ascending:true}).order("horario",{ascending:true}).limit(150);
+}
+async function carregarAgendaPublica(){
+  const status=document.getElementById("statusAgenda");
+  const lista=document.getElementById("listaAgenda");
+  if(!lista)return;
+  status.textContent="Consultando programação...";
+  const {data,error}=await obterEventosAgenda();
+  lista.replaceChildren();
+  if(error){status.textContent="A agenda está sendo configurada. Confira novamente em breve.";return}
+  const hoje=new Date().toLocaleDateString("en-CA",{timeZone:"America/Porto_Velho"});
+  const proximos=(data||[]).filter(x=>x.data_culto>=hoje).slice(0,25);
+  if(!proximos.length){status.textContent="Ainda não há próximos cultos cadastrados na agenda. Consulte a liderança para confirmar os horários.";return}
+  status.textContent=proximos.length+" evento(s) na programação.";
+  for(const evento of proximos){
+    const box=document.createElement("article");box.className="galeria-admin-item";
+    const titulo=document.createElement("h3");titulo.textContent="⛪ "+evento.titulo;box.append(titulo);
+    const info=document.createElement("p");info.textContent="📅 "+formatarDataAgenda(evento.data_culto)+" • "+String(evento.horario).slice(0,5);box.append(info);
+    if(evento.tema){const p=document.createElement("p");p.textContent="Tema: "+evento.tema;box.append(p)}
+    if(evento.pregador){const p=document.createElement("p");p.textContent="Pregador: "+evento.pregador;box.append(p)}
+    if(evento.dirigente){const p=document.createElement("p");p.textContent="Dirigente: "+evento.dirigente;box.append(p)}
+    const local=document.createElement("p");local.textContent="📍 "+evento.endereco;box.append(local);
+    if(evento.detalhes){const p=document.createElement("p");p.textContent=evento.detalhes;box.append(p)}
+    const compartilhar=document.createElement("a");compartilhar.className="galeria-compartilhar";
+    compartilhar.href="https://wa.me/?text="+encodeURIComponent(textoConviteAgenda(evento));
+    compartilhar.target="_blank";compartilhar.rel="noopener noreferrer";
+    compartilhar.textContent="📲 Convidar pelo WhatsApp";box.append(compartilhar);
+    lista.append(box);
+  }
+}
+document.getElementById("atualizarAgenda").onclick=()=>carregarAgendaPublica().catch(()=>{});
+carregarAgendaPublica().catch(()=>{document.getElementById("statusAgenda").textContent="Não foi possível atualizar a agenda agora."});
+
 let fotosAtuaisGaleria=[];
 async function carregarGaleriaFotos(){
   const grade=document.getElementById("galeriaFotosPublicas");
@@ -1047,6 +1104,34 @@ if (painel) {
   </form>
   <p id="statusAdmin" role="status"></p>
   <div id="areaAdmin" hidden>
+    <h3>📅 Administrar Agenda de Cultos</h3>
+    <p>Cadastre e atualize os eventos para que os irmãos consultem a programação e compartilhem convites pelo WhatsApp.</p>
+    <form id="formAgenda" class="form-oracao">
+      <input type="hidden" id="idAgenda">
+      <label for="tituloAgenda">Nome do culto ou evento</label>
+      <input id="tituloAgenda" required maxlength="140" placeholder="Ex.: Culto da Família">
+      <label for="temaAgenda">Tema (opcional)</label>
+      <input id="temaAgenda" maxlength="180" placeholder="Ex.: Família no Projeto de Deus">
+      <label for="dataAgenda">Data do culto</label>
+      <input type="date" id="dataAgenda" required>
+      <label for="horarioAgenda">Horário</label>
+      <input type="time" id="horarioAgenda" value="19:30" required>
+      <label for="pregadorAgenda">Pregador (opcional)</label>
+      <input id="pregadorAgenda" maxlength="120">
+      <label for="dirigenteAgenda">Dirigente (opcional)</label>
+      <input id="dirigenteAgenda" maxlength="120">
+      <label for="enderecoAgenda">Endereço</label>
+      <input id="enderecoAgenda" maxlength="250" required value="Avenida Teotônio Maurício Wanderley, 1288, Bairro Liberdade, Pimenta Bueno - RO">
+      <label for="detalhesAgenda">Observações (opcional)</label>
+      <textarea id="detalhesAgenda" maxlength="600" placeholder="Ex.: Você é nosso convidado especial!"></textarea>
+      <button type="submit" id="salvarAgenda">📅 Publicar evento</button>
+      <button type="button" id="limparAgenda" class="secondary">Novo evento / Limpar</button>
+      <p id="statusFormAgenda" role="status" aria-live="polite"></p>
+    </form>
+    <h3>📋 Eventos cadastrados</h3>
+    <button type="button" id="atualizarAgendaAdmin" class="secondary">🔄 Atualizar lista</button>
+    <p id="statusAgendaAdmin" role="status"></p>
+    <div id="listaAgendaAdmin"></div>
     <h3>Pedidos de oração</h3>
     <div id="listaPedidos"></div>
     <h3>📖 Publicar Reflexão Bíblica — texto, vídeo ou áudio</h3>
@@ -1201,6 +1286,76 @@ if (painel) {
 
     login.hidden = true;
     area.hidden = false;
+
+    const formAgenda=document.getElementById("formAgenda");
+    const statusAgendaAdmin=document.getElementById("statusAgendaAdmin");
+    const listaAgendaAdmin=document.getElementById("listaAgendaAdmin");
+    const camposAgenda={titulo:"tituloAgenda",tema:"temaAgenda",data_culto:"dataAgenda",
+      horario:"horarioAgenda",pregador:"pregadorAgenda",dirigente:"dirigenteAgenda",
+      endereco:"enderecoAgenda",detalhes:"detalhesAgenda"};
+    function limparFormularioAgenda(){
+      document.getElementById("idAgenda").value="";
+      formAgenda.reset();
+      document.getElementById("horarioAgenda").value="19:30";
+      document.getElementById("enderecoAgenda").value="Avenida Teotônio Maurício Wanderley, 1288, Bairro Liberdade, Pimenta Bueno - RO";
+      document.getElementById("salvarAgenda").textContent="📅 Publicar evento";
+      document.getElementById("statusFormAgenda").textContent="";
+    }
+    document.getElementById("limparAgenda").onclick=limparFormularioAgenda;
+    async function carregarAgendaAdmin(){
+      statusAgendaAdmin.textContent="Consultando eventos cadastrados...";
+      const {data,error}=await obterEventosAgenda();
+      listaAgendaAdmin.replaceChildren();
+      if(error){statusAgendaAdmin.textContent="Agenda ainda não configurada no Supabase: "+(error.code||error.message);return}
+      statusAgendaAdmin.textContent=(data||[]).length+" evento(s) cadastrado(s).";
+      for(const evento of data||[]){
+        const item=document.createElement("div");item.className="galeria-admin-item";
+        const titulo=document.createElement("strong");titulo.textContent=evento.titulo+" — "+formatarDataAgenda(evento.data_culto)+" às "+String(evento.horario).slice(0,5);item.append(titulo);
+        const editar=document.createElement("button");editar.type="button";editar.textContent="✏️ Editar";editar.className="secondary";
+        editar.onclick=()=>{
+          document.getElementById("idAgenda").value=evento.id;
+          for(const [campo,id] of Object.entries(camposAgenda))
+            document.getElementById(id).value=(evento[campo]||"").toString().slice(0,campo==="horario"?5:undefined);
+          document.getElementById("salvarAgenda").textContent="💾 Salvar alterações";
+          document.getElementById("statusFormAgenda").textContent="Editando: "+evento.titulo;
+          formAgenda.scrollIntoView({behavior:"smooth",block:"start"});
+        };
+        const excluir=document.createElement("button");excluir.type="button";excluir.textContent="🗑️ Excluir";
+        excluir.onclick=async()=>{
+          if(!window.confirm("Excluir o evento '"+evento.titulo+"' da agenda?"))return;
+          excluir.disabled=true;
+          const {data:apagados,error:erro}=await bancoIgreja.from("agenda_cultos_igreja").delete().eq("id",evento.id).select("id");
+          if(erro||!apagados?.length){statusAgendaAdmin.textContent="Não foi possível excluir. Verifique as permissões de administrador.";excluir.disabled=false;return}
+          statusAgendaAdmin.textContent="Evento excluído.";
+          await carregarAgendaAdmin();await carregarAgendaPublica();
+        };
+        item.append(document.createElement("br"),editar,excluir);
+        listaAgendaAdmin.append(item);
+      }
+    }
+    document.getElementById("atualizarAgendaAdmin").onclick=carregarAgendaAdmin;
+    formAgenda.onsubmit=async evento=>{
+      evento.preventDefault();
+      const id=document.getElementById("idAgenda").value;
+      const valores={};
+      for(const [campo,el] of Object.entries(camposAgenda))valores[campo]=document.getElementById(el).value.trim();
+      if(!valores.titulo||!valores.data_culto||!valores.horario||!valores.endereco)return;
+      const statusForm=document.getElementById("statusFormAgenda");
+      const btn=document.getElementById("salvarAgenda");btn.disabled=true;
+      statusForm.textContent="Salvando evento...";
+      try{
+        const operacao=id?bancoIgreja.from("agenda_cultos_igreja").update(valores).eq("id",id).select("id")
+          :bancoIgreja.from("agenda_cultos_igreja").insert(valores).select("id");
+        const {data,error}=await operacao;
+        if(error||!data?.length)throw new Error(error?.message||"Não foi possível gravar o evento.");
+        limparFormularioAgenda();
+        statusForm.textContent="✅ Evento salvo! Já pode ser consultado na agenda pública.";
+        await carregarAgendaAdmin();await carregarAgendaPublica();
+      }catch(erro){statusForm.textContent="Falha ao publicar: "+erro.message}
+      finally{btn.disabled=false}
+    };
+    carregarAgendaAdmin().catch(()=>{});
+
     let recorderRef=null, streamRef=null, timerRef=null, recordedRef=null, previewUrlRef=null;
     const byId=id=>document.getElementById(id);
     const statusGravar=byId("statusGravarReflexao");
