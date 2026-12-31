@@ -434,7 +434,10 @@ Nossa Localização</a>
 
 <section id="videos">
 <h2>🎥 Vídeos dos Cultos</h2>
-<p>Em breve, mensagens, louvores e pregações.</p>
+<p>Assista às pregações, aos louvores e às mensagens da Igreja Pentecostal Rebanho do Senhor Jesus Cristo. Os vídeos são publicados com autorização pastoral.</p>
+<p id="statusVideosCultos" role="status" aria-live="polite">Carregando vídeos...</p>
+<button type="button" id="atualizarVideosCultos" class="secondary">🔄 Atualizar vídeos</button>
+<div id="listaVideosCultos" class="galeria-grade" aria-live="polite"></div>
 </section>
 
 <section id="local">
@@ -791,6 +794,58 @@ async function carregarAgendaPublica(){
 document.getElementById("atualizarAgenda").onclick=()=>carregarAgendaPublica().catch(()=>{});
 carregarAgendaPublica().catch(()=>{document.getElementById("statusAgenda").textContent="Não foi possível atualizar a agenda agora."});
 
+
+function youtubeVideoId(endereco){
+  try{
+    const u=new URL(endereco);
+    if(u.protocol!=="https:")return null;
+    const host=u.hostname.toLowerCase();
+    let id=null;
+    if(host==="youtu.be"||host==="www.youtu.be")id=u.pathname.split("/")[1];
+    if(["youtube.com","www.youtube.com","m.youtube.com"].includes(host)){
+      if(u.pathname==="/watch")id=u.searchParams.get("v");
+      else if(u.pathname.startsWith("/shorts/")||u.pathname.startsWith("/embed/")||u.pathname.startsWith("/live/"))
+        id=u.pathname.split("/")[2];
+    }
+    return /^[a-zA-Z0-9_-]{11}$/.test(id||"")?id:null;
+  }catch(_){return null}
+}
+async function consultarVideosCultos(){
+  return bancoIgreja.from("videos_cultos_igreja").select("id,titulo,categoria,video_url,descricao,created_at")
+    .order("created_at",{ascending:false}).limit(60);
+}
+async function carregarVideosCultos(){
+  const status=document.getElementById("statusVideosCultos");
+  const lista=document.getElementById("listaVideosCultos");
+  if(!lista)return;
+  status.textContent="Consultando vídeos...";
+  const {data,error}=await consultarVideosCultos();
+  lista.replaceChildren();
+  if(error){status.textContent="A galeria de vídeos está sendo configurada. Confira novamente em breve.";return}
+  let exibidos=0;
+  for(const v of data||[]){
+    const id=youtubeVideoId(v.video_url);if(!id)continue;
+    const cartao=document.createElement("article");cartao.className="galeria-cartao";
+    const player=document.createElement("iframe");
+    player.src="https://www.youtube-nocookie.com/embed/"+id;
+    player.title=v.titulo;player.loading="lazy";player.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+    player.allowFullscreen=true;player.referrerPolicy="strict-origin-when-cross-origin";
+    player.style.cssText="width:100%;aspect-ratio:16/9;border:0;display:block";
+    const legenda=document.createElement("div");legenda.className="galeria-legenda";
+    const titulo=document.createElement("strong");titulo.textContent=v.titulo;legenda.append(titulo);
+    const cat=document.createElement("p");cat.textContent="🎬 "+v.categoria;legenda.append(cat);
+    if(v.descricao){const p=document.createElement("p");p.textContent=v.descricao;legenda.append(p)}
+    const compartilhar=document.createElement("a");compartilhar.className="galeria-compartilhar";
+    compartilhar.href="https://wa.me/?text="+encodeURIComponent("🎥 "+v.titulo+"\n"+v.categoria+" — Igreja Pentecostal Rebanho do Senhor Jesus Cristo\nAssista: https://www.youtube.com/watch?v="+id);
+    compartilhar.textContent="📲 Compartilhar pelo WhatsApp";
+    compartilhar.target="_blank";compartilhar.rel="noopener noreferrer";legenda.append(compartilhar);
+    cartao.append(player,legenda);lista.append(cartao);exibidos++;
+  }
+  status.textContent=exibidos?exibidos+" vídeo(s) publicado(s).":"Ainda não há vídeos publicados nesta galeria.";
+}
+document.getElementById("atualizarVideosCultos").onclick=()=>carregarVideosCultos().catch(()=>{});
+carregarVideosCultos().catch(()=>{document.getElementById("statusVideosCultos").textContent="Não foi possível consultar os vídeos."});
+
 let fotosAtuaisGaleria=[];
 async function carregarGaleriaFotos(){
   const grade=document.getElementById("galeriaFotosPublicas");
@@ -1104,6 +1159,27 @@ if (painel) {
   </form>
   <p id="statusAdmin" role="status"></p>
   <div id="areaAdmin" hidden>
+    <h3>🎥 Publicar Vídeos dos Cultos</h3>
+    <p>Publique o endereço de um vídeo já enviado ao YouTube. Não é necessário carregar o vídeo novamente. Confirme a autorização das pessoas filmadas e a permissão para divulgar músicas e conteúdos gravados.</p>
+    <form id="formVideosCultos" class="form-oracao">
+      <input type="hidden" id="idVideoCulto">
+      <label for="tituloVideoCulto">Título do vídeo</label>
+      <input id="tituloVideoCulto" required maxlength="140" placeholder="Ex.: Culto da Família — Palavra da noite">
+      <label for="tipoVideoCulto">Categoria</label>
+      <select id="tipoVideoCulto" required><option value="Pregação">Pregação</option><option value="Louvor">Louvor</option><option value="Culto completo">Culto completo</option><option value="Testemunho">Testemunho</option><option value="Outros">Outros</option></select>
+      <label for="urlVideoCulto">Link do YouTube</label>
+      <input id="urlVideoCulto" type="url" required maxlength="500" placeholder="https://www.youtube.com/watch?v=...">
+      <label for="descricaoVideoCulto">Descrição (opcional)</label>
+      <textarea id="descricaoVideoCulto" maxlength="600" placeholder="Ex.: Pregação e referência bíblica"></textarea>
+      <label><input id="autorizacaoVideoCulto" type="checkbox" required> Confirmo que este vídeo pode ser divulgado publicamente, com as autorizações necessárias.</label>
+      <button id="salvarVideoCulto" type="submit">🎥 Publicar vídeo</button>
+      <button id="limparVideoCulto" type="button" class="secondary">Novo vídeo / Limpar</button>
+      <p id="statusFormVideoCulto" role="status" aria-live="polite"></p>
+    </form>
+    <h3>🎞️ Gerenciar vídeos publicados</h3>
+    <button type="button" id="atualizarVideosAdmin" class="secondary">🔄 Atualizar lista de vídeos</button>
+    <p id="statusVideosAdmin" role="status"></p>
+    <div id="listaVideosAdmin"></div>
     <h3>📅 Administrar Agenda de Cultos</h3>
     <p>Cadastre e atualize os eventos para que os irmãos consultem a programação e compartilhem convites pelo WhatsApp.</p>
     <form id="formAgenda" class="form-oracao">
@@ -1286,6 +1362,74 @@ if (painel) {
 
     login.hidden = true;
     area.hidden = false;
+
+
+    const formVideosCultos=document.getElementById("formVideosCultos");
+    const statusFormVideo=document.getElementById("statusFormVideoCulto");
+    const statusVideosAdmin=document.getElementById("statusVideosAdmin");
+    const listaVideosAdmin=document.getElementById("listaVideosAdmin");
+    function limparFormVideo(){
+      formVideosCultos.reset();document.getElementById("idVideoCulto").value="";
+      document.getElementById("salvarVideoCulto").textContent="🎥 Publicar vídeo";
+      statusFormVideo.textContent="";
+    }
+    document.getElementById("limparVideoCulto").onclick=limparFormVideo;
+    async function carregarVideosAdmin(){
+      statusVideosAdmin.textContent="Consultando os vídeos...";
+      const {data,error}=await consultarVideosCultos();
+      listaVideosAdmin.replaceChildren();
+      if(error){statusVideosAdmin.textContent="Não foi possível consultar a tabela de vídeos. Código: "+(error.code||"desconhecido");return}
+      statusVideosAdmin.textContent=(data||[]).length+" vídeo(s) cadastrado(s).";
+      for(const video of data||[]){
+        const bloco=document.createElement("div");bloco.className="galeria-admin-item";
+        const titulo=document.createElement("strong");titulo.textContent=video.titulo+" — "+video.categoria;bloco.append(titulo,document.createElement("br"));
+        const editar=document.createElement("button");editar.type="button";editar.className="secondary";editar.textContent="✏️ Editar";
+        editar.onclick=()=>{
+          document.getElementById("idVideoCulto").value=video.id;
+          document.getElementById("tituloVideoCulto").value=video.titulo;
+          document.getElementById("tipoVideoCulto").value=video.categoria;
+          document.getElementById("urlVideoCulto").value=video.video_url;
+          document.getElementById("descricaoVideoCulto").value=video.descricao||"";
+          document.getElementById("autorizacaoVideoCulto").checked=false;
+          document.getElementById("salvarVideoCulto").textContent="💾 Salvar alterações";
+          statusFormVideo.textContent="Editando vídeo: "+video.titulo;
+          formVideosCultos.scrollIntoView({behavior:"smooth",block:"start"});
+        };
+        const apagar=document.createElement("button");apagar.type="button";apagar.textContent="🗑️ Excluir da galeria";
+        apagar.onclick=async()=>{
+          if(!window.confirm("Deseja retirar '"+video.titulo+"' da galeria? O vídeo continuará no YouTube."))return;
+          apagar.disabled=true;
+          const {data:removidos,error:erro}=await bancoIgreja.from("videos_cultos_igreja").delete().eq("id",video.id).select("id");
+          if(erro||!removidos?.length){statusVideosAdmin.textContent="Não foi possível excluir. Confira as permissões.";apagar.disabled=false;return}
+          await carregarVideosAdmin();await carregarVideosCultos();
+        };
+        bloco.append(editar,apagar);listaVideosAdmin.append(bloco);
+      }
+    }
+    document.getElementById("atualizarVideosAdmin").onclick=carregarVideosAdmin;
+    formVideosCultos.onsubmit=async evento=>{
+      evento.preventDefault();
+      const id=document.getElementById("idVideoCulto").value;
+      const titulo=document.getElementById("tituloVideoCulto").value.trim();
+      const categoria=document.getElementById("tipoVideoCulto").value;
+      const video_url=document.getElementById("urlVideoCulto").value.trim();
+      const descricao=document.getElementById("descricaoVideoCulto").value.trim();
+      if(!youtubeVideoId(video_url)){statusFormVideo.textContent="Cole um link válido de vídeo público do YouTube.";return}
+      if(!document.getElementById("autorizacaoVideoCulto").checked){statusFormVideo.textContent="É necessário confirmar a autorização de publicação.";return}
+      const btn=document.getElementById("salvarVideoCulto");
+      btn.disabled=true;statusFormVideo.textContent="Salvando vídeo...";
+      try{
+        const valores={titulo,categoria,video_url,descricao:descricao||null};
+        const req=id?bancoIgreja.from("videos_cultos_igreja").update(valores).eq("id",id).select("id"):
+          bancoIgreja.from("videos_cultos_igreja").insert(valores).select("id");
+        const {data,error}=await req;
+        if(error||!data?.length)throw new Error(error?.message||"Publicação não autorizada");
+        limparFormVideo();statusFormVideo.textContent="✅ Vídeo publicado na galeria da igreja!";
+        await carregarVideosCultos();await carregarVideosAdmin();
+      }catch(erro){statusFormVideo.textContent="Não foi possível publicar: "+erro.message}
+      finally{btn.disabled=false}
+    };
+    carregarVideosAdmin().catch(()=>{});
 
     const formAgenda=document.getElementById("formAgenda");
     const statusAgendaAdmin=document.getElementById("statusAgendaAdmin");
