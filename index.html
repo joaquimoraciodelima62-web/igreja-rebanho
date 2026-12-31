@@ -810,6 +810,16 @@ function youtubeVideoId(endereco){
     return /^[a-zA-Z0-9_-]{11}$/.test(id||"")?id:null;
   }catch(_){return null}
 }
+function videoArquivoPublico(endereco){
+  try{
+    const u=new URL(endereco);
+    if(u.protocol!=="https:"||u.hostname!=="sirossycqjrhuykhrzjx.supabase.co")return null;
+    const prefixo="/storage/v1/object/public/videos-cultos-publicos/";
+    if(!u.pathname.startsWith(prefixo))return null;
+    const arquivo=u.pathname.slice(prefixo.length);
+    return /^[0-9a-f-]{36}\.(mp4|webm)$/i.test(arquivo)?{url:u.href,arquivo}:null;
+  }catch(_){return null}
+}
 async function consultarVideosCultos(){
   return bancoIgreja.from("videos_cultos_igreja").select("id,titulo,categoria,video_url,descricao,created_at")
     .order("created_at",{ascending:false}).limit(60);
@@ -824,19 +834,29 @@ async function carregarVideosCultos(){
   if(error){status.textContent="A galeria de vídeos está sendo configurada. Confira novamente em breve.";return}
   let exibidos=0;
   for(const v of data||[]){
-    const id=youtubeVideoId(v.video_url);if(!id)continue;
+    const id=youtubeVideoId(v.video_url);
+    const videoLocal=videoArquivoPublico(v.video_url);
+    if(!id&&!videoLocal)continue;
     const cartao=document.createElement("article");cartao.className="galeria-cartao";
-    const player=document.createElement("iframe");
-    player.src="https://www.youtube-nocookie.com/embed/"+id;
-    player.title=v.titulo;player.loading="lazy";player.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-    player.allowFullscreen=true;player.referrerPolicy="strict-origin-when-cross-origin";
-    player.style.cssText="width:100%;aspect-ratio:16/9;border:0;display:block";
+    let player;
+    if(videoLocal){
+      player=document.createElement("video");
+      player.src=videoLocal.url;player.controls=true;player.preload="metadata";
+      player.playsInline=true;player.setAttribute("aria-label",v.titulo);
+    }else{
+      player=document.createElement("iframe");
+      player.src="https://www.youtube-nocookie.com/embed/"+id;
+      player.title=v.titulo;player.loading="lazy";player.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+      player.allowFullscreen=true;player.referrerPolicy="strict-origin-when-cross-origin";
+    }
+    player.style.cssText="width:100%;aspect-ratio:16/9;border:0;display:block;background:#102a1c";
     const legenda=document.createElement("div");legenda.className="galeria-legenda";
     const titulo=document.createElement("strong");titulo.textContent=v.titulo;legenda.append(titulo);
     const cat=document.createElement("p");cat.textContent="🎬 "+v.categoria;legenda.append(cat);
     if(v.descricao){const p=document.createElement("p");p.textContent=v.descricao;legenda.append(p)}
     const compartilhar=document.createElement("a");compartilhar.className="galeria-compartilhar";
-    compartilhar.href="https://wa.me/?text="+encodeURIComponent("🎥 "+v.titulo+"\n"+v.categoria+" — Igreja Pentecostal Rebanho do Senhor Jesus Cristo\nAssista: https://www.youtube.com/watch?v="+id);
+    const linkCompartilhavel=id?"https://www.youtube.com/watch?v="+id:videoLocal.url;
+    compartilhar.href="https://wa.me/?text="+encodeURIComponent("🎥 "+v.titulo+"\n"+v.categoria+" — Igreja Pentecostal Rebanho do Senhor Jesus Cristo\nAssista: "+linkCompartilhavel);
     compartilhar.textContent="📲 Compartilhar pelo WhatsApp";
     compartilhar.target="_blank";compartilhar.rel="noopener noreferrer";legenda.append(compartilhar);
     cartao.append(player,legenda);lista.append(cartao);exibidos++;
@@ -1160,15 +1180,20 @@ if (painel) {
   <p id="statusAdmin" role="status"></p>
   <div id="areaAdmin" hidden>
     <h3>🎥 Publicar Vídeos dos Cultos</h3>
-    <p>Publique o endereço de um vídeo já enviado ao YouTube. Não é necessário carregar o vídeo novamente. Confirme a autorização das pessoas filmadas e a permissão para divulgar músicas e conteúdos gravados.</p>
+    <p>Escolha um vídeo salvo na galeria do celular ou numa pasta do computador (MP4 ou WEBM, até 40 MB). Se preferir, publique um link do YouTube. Confirme que tem autorização para divulgar as imagens e os conteúdos gravados.</p>
     <form id="formVideosCultos" class="form-oracao">
       <input type="hidden" id="idVideoCulto">
       <label for="tituloVideoCulto">Título do vídeo</label>
       <input id="tituloVideoCulto" required maxlength="140" placeholder="Ex.: Culto da Família — Palavra da noite">
       <label for="tipoVideoCulto">Categoria</label>
       <select id="tipoVideoCulto" required><option value="Pregação">Pregação</option><option value="Louvor">Louvor</option><option value="Culto completo">Culto completo</option><option value="Testemunho">Testemunho</option><option value="Outros">Outros</option></select>
-      <label for="urlVideoCulto">Link do YouTube</label>
-      <input id="urlVideoCulto" type="url" required maxlength="500" placeholder="https://www.youtube.com/watch?v=...">
+      <label for="arquivoVideoCulto">📂 Escolher vídeo do celular ou computador</label>
+      <input id="arquivoVideoCulto" type="file" accept="video/mp4,video/webm,.mp4,.webm">
+      <p><small>MP4 ou WEBM, até 40 MB. Vídeos maiores podem precisar ser publicados no YouTube.</small></p>
+      <video id="previaVideoCulto" hidden controls playsinline preload="metadata" style="display:block;max-width:100%;width:480px;border-radius:10px"></video>
+      <label for="urlVideoCulto">Ou cole um link do YouTube (opcional)</label>
+      <input id="urlVideoCulto" type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=...">
+      <p><small>Escolha apenas uma forma de publicação: arquivo ou link. Ao editar, você pode manter o vídeo atual sem selecionar outro.</small></p>
       <label for="descricaoVideoCulto">Descrição (opcional)</label>
       <textarea id="descricaoVideoCulto" maxlength="600" placeholder="Ex.: Pregação e referência bíblica"></textarea>
       <label><input id="autorizacaoVideoCulto" type="checkbox" required> Confirmo que este vídeo pode ser divulgado publicamente, com as autorizações necessárias.</label>
@@ -1368,8 +1393,34 @@ if (painel) {
     const statusFormVideo=document.getElementById("statusFormVideoCulto");
     const statusVideosAdmin=document.getElementById("statusVideosAdmin");
     const listaVideosAdmin=document.getElementById("listaVideosAdmin");
+    const inputArquivoVideo=document.getElementById("arquivoVideoCulto");
+    const previewVideo=document.getElementById("previaVideoCulto");
+    let urlPreviewVideo=null;
+    function limparPreviaVideo(){
+      previewVideo.pause();previewVideo.removeAttribute("src");previewVideo.hidden=true;
+      previewVideo.load();
+      if(urlPreviewVideo){URL.revokeObjectURL(urlPreviewVideo);urlPreviewVideo=null}
+    }
+    inputArquivoVideo.onchange=()=>{
+      limparPreviaVideo();
+      const arq=inputArquivoVideo.files?.[0];
+      if(!arq)return;
+      if(!["video/mp4","video/webm"].includes(arq.type)||arq.size===0||arq.size>40*1024*1024){
+        statusFormVideo.textContent="Escolha um arquivo MP4 ou WEBM de até 40 MB.";
+        inputArquivoVideo.value="";return;
+      }
+      document.getElementById("urlVideoCulto").value="";
+      urlPreviewVideo=URL.createObjectURL(arq);
+      previewVideo.src=urlPreviewVideo;previewVideo.hidden=false;
+      statusFormVideo.textContent="Confira o vídeo antes de publicar.";
+    };
+    document.getElementById("urlVideoCulto").oninput=()=>{
+      if(document.getElementById("urlVideoCulto").value.trim()&&inputArquivoVideo.files?.length){
+        inputArquivoVideo.value="";limparPreviaVideo();
+      }
+    };
     function limparFormVideo(){
-      formVideosCultos.reset();document.getElementById("idVideoCulto").value="";
+      limparPreviaVideo();formVideosCultos.reset();document.getElementById("idVideoCulto").value="";
       document.getElementById("salvarVideoCulto").textContent="🎥 Publicar vídeo";
       statusFormVideo.textContent="";
     }
@@ -1388,19 +1439,25 @@ if (painel) {
           document.getElementById("idVideoCulto").value=video.id;
           document.getElementById("tituloVideoCulto").value=video.titulo;
           document.getElementById("tipoVideoCulto").value=video.categoria;
-          document.getElementById("urlVideoCulto").value=video.video_url;
+          limparPreviaVideo();inputArquivoVideo.value="";
+          document.getElementById("urlVideoCulto").value=youtubeVideoId(video.video_url)?video.video_url:"";
           document.getElementById("descricaoVideoCulto").value=video.descricao||"";
           document.getElementById("autorizacaoVideoCulto").checked=false;
           document.getElementById("salvarVideoCulto").textContent="💾 Salvar alterações";
-          statusFormVideo.textContent="Editando vídeo: "+video.titulo;
+          statusFormVideo.textContent="Editando vídeo: "+video.titulo+" (sem escolher outro arquivo ou link, o vídeo atual será mantido).";
           formVideosCultos.scrollIntoView({behavior:"smooth",block:"start"});
         };
         const apagar=document.createElement("button");apagar.type="button";apagar.textContent="🗑️ Excluir da galeria";
         apagar.onclick=async()=>{
-          if(!window.confirm("Deseja retirar '"+video.titulo+"' da galeria? O vídeo continuará no YouTube."))return;
+          if(!window.confirm("Deseja retirar '"+video.titulo+"' da galeria? Se foi enviado como arquivo, ele também será excluído do armazenamento. Vídeos do YouTube não serão apagados."))return;
           apagar.disabled=true;
           const {data:removidos,error:erro}=await bancoIgreja.from("videos_cultos_igreja").delete().eq("id",video.id).select("id");
           if(erro||!removidos?.length){statusVideosAdmin.textContent="Não foi possível excluir. Confira as permissões.";apagar.disabled=false;return}
+          const local=videoArquivoPublico(video.video_url);
+          if(local){
+            const {error:erroArquivo}=await bancoIgreja.storage.from("videos-cultos-publicos").remove([local.arquivo]);
+            if(erroArquivo)statusVideosAdmin.textContent="Publicação excluída, mas o arquivo ainda precisa ser removido no armazenamento.";
+          }
           await carregarVideosAdmin();await carregarVideosCultos();
         };
         bloco.append(editar,apagar);listaVideosAdmin.append(bloco);
@@ -1412,22 +1469,57 @@ if (painel) {
       const id=document.getElementById("idVideoCulto").value;
       const titulo=document.getElementById("tituloVideoCulto").value.trim();
       const categoria=document.getElementById("tipoVideoCulto").value;
-      const video_url=document.getElementById("urlVideoCulto").value.trim();
+      const link=document.getElementById("urlVideoCulto").value.trim();
       const descricao=document.getElementById("descricaoVideoCulto").value.trim();
-      if(!youtubeVideoId(video_url)){statusFormVideo.textContent="Cole um link válido de vídeo público do YouTube.";return}
-      if(!document.getElementById("autorizacaoVideoCulto").checked){statusFormVideo.textContent="É necessário confirmar a autorização de publicação.";return}
+      const arquivo=inputArquivoVideo.files?.[0]||null;
+      const selecionado=id?(await consultarVideosCultos()).data?.find(x=>x.id===id):null;
+      if(id&&!selecionado){statusFormVideo.textContent="Não foi possível localizar a publicação para editar.";return}
+      if(arquivo&&link){statusFormVideo.textContent="Escolha apenas o vídeo do dispositivo OU o link do YouTube.";return}
+      if(link&&!youtubeVideoId(link)){statusFormVideo.textContent="Cole um link válido de vídeo do YouTube.";return}
+      if(arquivo&&(!["video/mp4","video/webm"].includes(arquivo.type)||arquivo.size===0||arquivo.size>40*1024*1024)){
+        statusFormVideo.textContent="Escolha um vídeo MP4 ou WEBM de até 40 MB.";return;
+      }
+      if(!arquivo&&!link&&!selecionado){
+        statusFormVideo.textContent="Escolha um vídeo do celular/computador ou informe um link do YouTube.";return;
+      }
+      if(!document.getElementById("autorizacaoVideoCulto").checked){
+        statusFormVideo.textContent="Confirme que você tem autorização para publicar esse vídeo.";return;
+      }
       const btn=document.getElementById("salvarVideoCulto");
-      btn.disabled=true;statusFormVideo.textContent="Salvando vídeo...";
+      btn.disabled=true;statusFormVideo.textContent="Preparando publicação...";
+      let novoArquivo=null;
       try{
+        let video_url=link||selecionado?.video_url||null;
+        if(arquivo){
+          const ext=arquivo.type==="video/mp4"?"mp4":"webm";
+          novoArquivo=crypto.randomUUID()+"."+ext;
+          statusFormVideo.textContent="Enviando vídeo... Mantenha esta página aberta até terminar.";
+          const {error:erroUpload}=await bancoIgreja.storage.from("videos-cultos-publicos")
+            .upload(novoArquivo,arquivo,{contentType:arquivo.type,upsert:false});
+          if(erroUpload)throw new Error("Não foi possível enviar o arquivo: "+erroUpload.message);
+          video_url=bancoIgreja.storage.from("videos-cultos-publicos").getPublicUrl(novoArquivo).data.publicUrl;
+        }
         const valores={titulo,categoria,video_url,descricao:descricao||null};
+        statusFormVideo.textContent="Salvando vídeo na galeria...";
         const req=id?bancoIgreja.from("videos_cultos_igreja").update(valores).eq("id",id).select("id"):
           bancoIgreja.from("videos_cultos_igreja").insert(valores).select("id");
         const {data,error}=await req;
         if(error||!data?.length)throw new Error(error?.message||"Publicação não autorizada");
-        limparFormVideo();statusFormVideo.textContent="✅ Vídeo publicado na galeria da igreja!";
+        // Em uma substituição, eliminar a gravação antiga apenas após salvar a nova.
+        const antigo=selecionado&&videoArquivoPublico(selecionado.video_url);
+        if(antigo&&antigo.url!==video_url){
+          const {error:erroAntigo}=await bancoIgreja.storage.from("videos-cultos-publicos").remove([antigo.arquivo]);
+          if(erroAntigo)statusFormVideo.textContent="Vídeo atualizado; o arquivo antigo pode precisar ser removido manualmente no Storage.";
+        }
+        limparFormVideo();
+        statusFormVideo.textContent="✅ Vídeo publicado! Confira a Galeria de Vídeos dos Cultos.";
         await carregarVideosCultos();await carregarVideosAdmin();
-      }catch(erro){statusFormVideo.textContent="Não foi possível publicar: "+erro.message}
-      finally{btn.disabled=false}
+      }catch(erro){
+        if(novoArquivo){
+          const {error:erroLimpeza}=await bancoIgreja.storage.from("videos-cultos-publicos").remove([novoArquivo]);
+          statusFormVideo.textContent="Não foi possível publicar: "+erro.message+(erroLimpeza?" O arquivo enviado pode precisar de limpeza no Storage.":"");
+        }else statusFormVideo.textContent="Não foi possível publicar: "+erro.message;
+      }finally{btn.disabled=false}
     };
     carregarVideosAdmin().catch(()=>{});
 
